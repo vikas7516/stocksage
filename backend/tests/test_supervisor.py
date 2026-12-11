@@ -77,7 +77,9 @@ def test_supervisor_workflow_end_to_end_with_mock_yfinance():
     assert state["resolved"]["yfinance_symbol"] == "INFY.NS"
     assert set(state["agent_outputs"].keys()) == {"fundamental", "technical", "news", "risk"}
     assert state["report"]["recommendation"] in {"BUY", "HOLD", "SELL", "NEUTRAL"}
-    assert "Executive Summary" in state["report"]["report_markdown"]
+    assert "Advisory Verdict" in state["report"]["report_markdown"]
+    assert "Factual Baseline vs. AI Interpretation" in state["report"]["report_markdown"]
+    assert "Supporting Sources" in state["report"]["report_markdown"]
     assert len(state["source_documents"]) == 3
     nodes_run = [entry["node"] for entry in state["execution_log"]]
     assert nodes_run[0] == "supervisor_plan"
@@ -299,7 +301,7 @@ def test_analyze_endpoint_runs_supervisor_and_persists_when_signed_in():
             assert body["task_id"] == "task-999"
             assert body["persisted"] is True
             assert body["report"]["recommendation"] in {"BUY", "HOLD", "SELL", "NEUTRAL"}
-            assert "Executive Summary" in body["report"]["report_markdown"]
+            assert "Advisory Verdict" in body["report"]["report_markdown"]
             assert len(body["source_documents"]) >= 2
             assert m_save.call_count == 1
     finally:

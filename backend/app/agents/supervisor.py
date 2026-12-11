@@ -277,6 +277,7 @@ def generate_report_node(state: ResearchWorkflowState) -> Dict[str, Any]:
         agent_outputs=state.get("agent_outputs") or {},
         failed_agents=state.get("failed_agents") or [],
         source_count=len(state.get("source_documents") or []),
+        source_documents=state.get("source_documents") or [],
     ).model_dump()
 
     return {

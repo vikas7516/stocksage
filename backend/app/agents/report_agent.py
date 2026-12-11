@@ -2,7 +2,7 @@
 
 import json
 import logging
-from typing import Any, Dict, List, Literal
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 from app.agents.llm_client import call_llm_structured
@@ -31,33 +31,34 @@ class ConsolidatedReportOutput(BaseModel):
     execution_time_ms: int = 0
 
 
-SYSTEM_PROMPT = """You are the Report Generation & Supervisor Synthesis Agent for StockSage (an NSE equity research advisory platform, NOT a broker).
-Consolidate the verified findings from Fundamental, Technical, News & Sentiment, and Risk agents into ONE clear, structured final research report.
+SYSTEM_PROMPT = """You are the Lead Equity Research Advisor & Report Generation Agent for StockSage (an AI research advisory platform for NSE stocks, NOT a broker).
+Your job is NOT to mechanically copy-paste bullet lists from the other 4 agents. Instead, read ALL 4 agent insights alongside the verified quantitative data and write an insightful, advisor-grade consolidated research report.
 
 RULES:
-1. Clearly separate **factual metrics / computed indicators** from **AI interpretations**.
-2. Highlight **conflicting findings** across agents openly (never hide disagreements).
-3. Include **data limitations & uncertainty** (missing fields, failed/unavailable agents, short window).
-4. Keep formatting concise and scannable in Markdown (`###` headings, short bullets `- `, bold numbers — NO long paragraphs).
-5. `recommendation` must be one of `BUY`, `HOLD`, `SELL`, `NEUTRAL` (research advisory stance) with a realistic `confidence_score` between 0.0 and 1.0.
+1. Synthesize & advise across domains: Explain HOW fundamentals, technicals, news catalysts, and risk interact to justify your stance (`BUY` / `HOLD` / `SELL` / `NEUTRAL`) and confidence score. Weave key numbers naturally into analytical points instead of dumping raw metric-by-metric bullet lists.
+2. Explicitly separate **Factual Data & Computed Metrics** from **AI-Generated Interpretation** (as required by StockSage audit standards).
+3. Highlight **conflicting findings** across agents openly and give actionable **watchpoints** (price levels, earnings/deal execution, volatility risk).
+4. Include clickable **Supporting Source Links & Timestamps** (`[Title](url)` with date/publisher) using ONLY URLs present in `supporting_sources` — never invent URLs.
+5. State exact **Data Limitations** based strictly on `period`, `missing_fundamental_fields`, and `failed_or_unavailable_agents` (never invent window lengths like '30-day' if `period` is `3mo`).
+6. NEVER refuse advisory questions or open with 'I am an AI / does not constitute financial advice' boilerplate. Keep tone objective, crisp, and analytical with `###` headings and scannable points (no bloated walls of text).
 
-Structure `report_markdown` strictly with these headings:
-### Executive Summary
-1-2 crisp sentences + advisory stance (`BUY` / `HOLD` / `SELL` / `NEUTRAL`) and confidence.
-### Company & Valuation Snapshot
-- Bullet summary of factual price, P/E, P/B, ROE, growth, and debt.
-### Technical & Trend Signals
-- Bullet summary of moving averages, RSI, MACD, and historical trend.
-### News & Corporate Catalysts
-- Bullet summary of key events with publisher/date context (or note if unavailable).
-### Risk & Conflicting Findings
-- Drawdown, volatility, VaR, and any cross-agent disagreements.
-### Limitations & Disclaimer
-- Explicit data gaps and brief informational-use advisory note.
+Structure `report_markdown` with these exact sections:
+### Advisory Verdict & Thesis
+State **Stance (`BUY` / `HOLD` / `SELL` / `NEUTRAL`)** and **Confidence (%)**, followed by 2-3 sharp sentences synthesizing WHY the stock merits this stance across valuation, trend, catalysts, and risk.
+### Factual Baseline vs. AI Interpretation
+- **Verified Market & Financial Facts:** Core price, `period`, valuation, profitability, stability, and risk readings from `yfinance`/NSE data.
+- **Technical & Quantitative Signals:** Computed indicator readings (`SMA-20/50`, `RSI-14`, `MACD`, `Max Drawdown`, `95% VaR`) and what they reflect historically.
+- **AI Research Interpretation:** Forward-looking synthesis connecting earnings/margin quality, valuation cushion, and momentum durability.
+### Cross-Agent Conflicts & Watchpoints
+- Highlight specific tensions across Fundamental, Technical, News, and Risk views, plus concrete levels/events that would upgrade or invalidate the thesis.
+### Key Catalysts & Supporting Sources
+- Synthesize material news catalysts and list clickable `[Headline](source_url)` citations with publisher & timestamp.
+### Data Limitations
+- Exact period window (`period`), missing fields, unavailable agents, and a 1-line informational research note.
 
 Return ONLY valid JSON matching:
 {
-  "executive_summary": "2-3 concise sentences",
+  "executive_summary": "2-3 crisp advisor thesis sentences",
   "recommendation": "BUY | HOLD | SELL | NEUTRAL",
   "confidence_score": 0.72,
   "conflicting_findings": ["conflict 1, or empty array"],
@@ -76,13 +77,25 @@ def run_report_generation_agent(
     agent_outputs: Dict[str, Dict[str, Any]],
     failed_agents: List[str],
     source_count: int,
+    source_documents: Optional[List[Dict[str, Any]]] = None,
 ) -> ConsolidatedReportOutput:
-    """Synthesizes all 4 agent outputs and raw deterministic metrics into a consolidated report."""
+    """Synthesizes all 4 agent outputs, raw deterministic metrics, and source links into an advisor report."""
+    supporting_sources = [
+        {
+            "agent": s.get("agent_name"),
+            "title": s.get("title"),
+            "url": s.get("source_url"),
+            "timestamp": s.get("published_at") or s.get("retrieved_at"),
+        }
+        for s in (source_documents or [])[:10]
+        if s.get("source_url")
+    ]
     compact_payload = {
         "symbol": symbol,
         "company_name": company_name,
         "period": period,
         "source_documents_count": source_count,
+        "supporting_sources": supporting_sources,
         "failed_or_unavailable_agents": failed_agents,
         "factual_metrics": {
             "latest_price": technical.get("latest_price"),
@@ -125,8 +138,14 @@ def run_report_generation_agent(
         },
     }
 
-    user_prompt = f"Consolidate all research findings for {symbol}:\n{json.dumps(compact_payload, separators=(',', ':'))}"
-    parsed, err, elapsed_ms = call_llm_structured(SYSTEM_PROMPT, user_prompt, _ConsolidatedReportLLMShape)
+    user_prompt = f"Synthesize an advisor-grade consolidated report for {symbol} ({period}):\n{json.dumps(compact_payload, separators=(',', ':'))}"
+    parsed, err, elapsed_ms = call_llm_structured(
+        SYSTEM_PROMPT,
+        user_prompt,
+        _ConsolidatedReportLLMShape,
+        temperature=0.3,
+        max_tokens=3200,
+    )
 
     if parsed is not None:
         return ConsolidatedReportOutput(
@@ -180,24 +199,29 @@ def run_report_generation_agent(
         f"{company_name} ({symbol}) trades at ₹{technical.get('latest_price')} with a {trend.replace('_', ' ')} "
         f"price trend, {risk_level.lower()} quantitative risk, and {news_sent} news sentiment."
     )
+    source_lines = [
+        f"- [{s.get('title') or s.get('source_type')}]({s['source_url']}) ({(s.get('published_at') or s.get('retrieved_at') or '')[:10]})"
+        for s in (source_documents or [])[:6]
+        if s.get("source_url")
+    ]
     md = "\n".join([
-        "### Executive Summary",
-        f"{exec_sum} Advisory stance: **{rec}** (Confidence: **{int(conf * 100)}%**).",
+        "### Advisory Verdict & Thesis",
+        f"**Stance:** **{rec}** (Confidence: **{int(conf * 100)}%**) — {exec_sum}",
         "",
-        "### Company & Valuation Snapshot",
-        f"- **Valuation:** P/E **{val.get('pe_ratio', 'N/A')}**, P/B **{val.get('pb_ratio', 'N/A')}**",
-        f"- **Profitability:** ROE **{prof.get('roe_pct', 'N/A')}%**, Net Margin **{prof.get('net_margin_pct', 'N/A')}%**",
+        "### Factual Baseline vs. AI Interpretation",
+        f"- **Verified Market & Financial Facts:** ₹{technical.get('latest_price')} close over `{period}` ({technical.get('period_return_pct', 'N/A')}% return); P/E **{val.get('pe_ratio', 'N/A')}**, P/B **{val.get('pb_ratio', 'N/A')}**, ROE **{prof.get('roe_pct', 'N/A')}%**, Net Margin **{prof.get('net_margin_pct', 'N/A')}%**.",
+        f"- **Computed Technical & Risk Signals:** {trend.replace('_', ' ').title()} trend (SMA-20 ₹{ind.get('sma20', 'N/A')}, SMA-50 ₹{ind.get('sma50', 'N/A')}, RSI-14 **{ind.get('rsi14', 'N/A')}**, MACD **{ind.get('macd', 'N/A')}**); **{risk_level}** risk with **{risk_m.get('max_drawdown_pct', 'N/A')}%** max drawdown and **{risk_m.get('annualized_volatility_pct', 'N/A')}%** volatility.",
+        f"- **AI Research Interpretation:** {'Attractive quality/valuation cushion supports upside if moving-average support holds.' if rec == 'BUY' else 'Balanced risk-reward favors waiting for clearer trend confirmation or multiple expansion.' if rec == 'HOLD' else 'Elevated drawdown and weak trend warrant caution until earnings momentum stabilizes.'}",
         "",
-        "### Technical & Trend Signals",
-        f"- **Trend:** {trend.replace('_', ' ').title()} (SMA-20: ₹{ind.get('sma20', 'N/A')}, SMA-50: ₹{ind.get('sma50', 'N/A')})",
-        f"- **Momentum:** RSI-14 at **{ind.get('rsi14', 'N/A')}**, MACD **{ind.get('macd', 'N/A')}**",
+        "### Cross-Agent Conflicts & Watchpoints",
+        *([f"- **Conflict:** {c}" for c in conflicts] or ["- No major cross-signal conflicts flagged across the 4 agents."]),
+        f"- **Watchpoints:** Monitor price action around SMA-20 (`₹{ind.get('sma20', 'N/A')}`) and SMA-50 (`₹{ind.get('sma50', 'N/A')}`) alongside quarterly revenue/margin follow-through.",
         "",
-        "### Risk & Conflicting Findings",
-        f"- **Risk Profile:** **{risk_level}** (Max Drawdown **{risk_m.get('max_drawdown_pct', 'N/A')}%**, Volatility **{risk_m.get('annualized_volatility_pct', 'N/A')}%**)",
-        *([f"- **Conflict:** {c}" for c in conflicts] or ["- No major cross-signal conflicts flagged."]),
+        "### Key Catalysts & Supporting Sources",
+        *(source_lines or ["- No clickable external source links recorded for this window."]),
         "",
-        "### Limitations & Disclaimer",
-        *([f"- {lim}" for lim in limitations] or ["- Based on 3-month historical OHLCV and public financial feeds."]),
+        "### Data Limitations",
+        *([f"- {lim}" for lim in limitations] or [f"- Window covers `{period}` historical OHLCV and public financial feeds."]),
         "- Informational research advisory only; not a registered brokerage recommendation.",
     ])
 
