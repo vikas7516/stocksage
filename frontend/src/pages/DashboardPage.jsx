@@ -159,6 +159,9 @@ export default function DashboardPage() {
       // Ignore malformed preview cache
     }
 
+    if (!preseeded) {
+      setResearchData(null)
+    }
     setSnapshotLoading(!preseeded)
     setAgentsLoading(true)
     setError('')
@@ -172,16 +175,21 @@ export default function DashboardPage() {
         if (!res.ok) return
         const snap = await res.json()
         if (active) {
-          setResearchData((prev) => ({
-            ...snap,
-            agents: prev?.agents,
-            report: prev?.report,
-            task_id: prev?.task_id,
-            persisted: prev?.persisted,
-            source_documents: prev?.source_documents,
-            execution_log: prev?.execution_log,
-            news: prev?.agents ? prev.news : snap.news,
-          }))
+          setResearchData((prev) => {
+            const sameTarget =
+              prev?.resolved?.yfinance_symbol === snap?.resolved?.yfinance_symbol &&
+              prev?.period === period
+            return {
+              ...snap,
+              agents: sameTarget ? prev?.agents : undefined,
+              report: sameTarget ? prev?.report : undefined,
+              task_id: sameTarget ? prev?.task_id : undefined,
+              persisted: sameTarget ? prev?.persisted : false,
+              source_documents: sameTarget ? prev?.source_documents : undefined,
+              execution_log: sameTarget ? prev?.execution_log : undefined,
+              news: sameTarget && prev?.agents ? prev.news : snap.news,
+            }
+          })
           setSnapshotLoading(false)
         }
       } catch {
