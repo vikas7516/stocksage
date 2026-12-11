@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import {
   Box,
+  Button,
   Chip,
   CircularProgress,
   Divider,
@@ -15,6 +16,8 @@ import {
   Typography,
 } from '@mui/material'
 import SendIcon from '@mui/icons-material/Send'
+import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined'
+import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined'
 import ShowChartIcon from '@mui/icons-material/ShowChart'
 import NewspaperIcon from '@mui/icons-material/Newspaper'
@@ -22,6 +25,11 @@ import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
 import { API_URL } from '../lib/api'
 
 const AGENT_CONFIG = {
+  report: {
+    label: 'Report',
+    icon: <SummarizeOutlinedIcon sx={{ fontSize: 16 }} />,
+    prompts: ['Summarize key conflicts & stance', 'What are the main limitations?'],
+  },
   fundamental: {
     label: 'Fundamental',
     icon: <AssessmentOutlinedIcon sx={{ fontSize: 16 }} />,
@@ -44,7 +52,7 @@ const AGENT_CONFIG = {
   },
 }
 
-const AGENT_KEYS = ['fundamental', 'technical', 'news', 'risk']
+const AGENT_KEYS = ['report', 'fundamental', 'technical', 'news', 'risk']
 
 const markdownSx = {
   color: 'text.primary',
@@ -93,10 +101,11 @@ const markdownSx = {
 }
 
 export default function AgentChatSidebar({ symbol, researchData, loading }) {
-  const [activeAgent, setActiveAgent] = useState('fundamental')
+  const [activeAgent, setActiveAgent] = useState('report')
   const [chatInput, setChatInput] = useState('')
   const [sending, setSending] = useState(false)
   const [chatsByAgent, setChatsByAgent] = useState({
+    report: [],
     fundamental: [],
     technical: [],
     news: [],
@@ -105,12 +114,12 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
   const chatEndRef = useRef(null)
 
   useEffect(() => {
-    setChatsByAgent({ fundamental: [], technical: [], news: [], risk: [] })
+    setChatsByAgent({ report: [], fundamental: [], technical: [], news: [], risk: [] })
   }, [symbol])
 
   const agents = researchData?.agents
   const cfg = AGENT_CONFIG[activeAgent]
-  const currentData = agents?.[activeAgent]
+  const currentData = activeAgent === 'report' ? researchData?.report : agents?.[activeAgent]
   const agentChats = chatsByAgent[activeAgent] || []
 
   useEffect(() => {
@@ -135,7 +144,17 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
     try {
       let domainContext = { symbol: researchData?.resolved?.yfinance_symbol }
       if (researchData) {
-        if (targetAgent === 'fundamental') {
+        if (targetAgent === 'report') {
+          domainContext = {
+            ...domainContext,
+            recommendation: researchData.report?.recommendation,
+            confidence_score: researchData.report?.confidence_score,
+            executive_summary: researchData.report?.executive_summary,
+            conflicting_findings: researchData.report?.conflicting_findings || [],
+            limitations: researchData.report?.limitations || [],
+            report_markdown: researchData.report?.report_markdown,
+          }
+        } else if (targetAgent === 'fundamental') {
           domainContext = {
             ...domainContext,
             fundamentals: researchData.fundamentals,
@@ -213,7 +232,37 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
     }
   }
 
-  const markdownContent = currentData?.report_markdown || currentData?.summary || ''
+  const markdownContent = currentData?.report_markdown || currentData?.executive_summary || currentData?.summary || ''
+
+  const handleDownloadReport = () => {
+    if (!researchData?.report?.report_markdown) return
+    const ticker = (researchData?.resolved?.symbol || symbol || 'STOCK').toUpperCase()
+    const sources = researchData?.source_documents || []
+    const lines = [
+      `# StockSage Research Report — ${ticker} (${(researchData?.period || '3mo').toUpperCase()})`,
+      `_Stance: ${researchData.report.recommendation || 'NEUTRAL'} | Confidence: ${Math.round((researchData.report.confidence_score || 0.5) * 100)}%_`,
+      '',
+      researchData.report.report_markdown,
+    ]
+    if (sources.length > 0) {
+      lines.push('', '### Grounding Sources')
+      sources.forEach((s) => {
+        const ts = s.published_at || s.retrieved_at || ''
+        if (s.source_url) {
+          lines.push(`- [${s.title || s.source_type}](${s.source_url}) (${ts})`)
+        } else {
+          lines.push(`- ${s.title || s.source_type} (${ts})`)
+        }
+      })
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `StockSage_${ticker}_Report.md`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   return (
     <Box
@@ -224,20 +273,23 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
         backgroundColor: '#ffffff',
       }}
     >
-      {/* Clean 4-Tab Bar */}
-      <Box sx={{ px: 2, pt: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+      {/* Clean 5-Tab Bar */}
+      <Box sx={{ px: 1.5, pt: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
         <Tabs
           value={activeAgent}
           onChange={(_, val) => setActiveAgent(val)}
-          variant="fullWidth"
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
           sx={{
             minHeight: 44,
             '& .MuiTab-root': {
               minHeight: 44,
+              minWidth: 'auto',
               textTransform: 'none',
               fontWeight: 600,
-              fontSize: '0.82rem',
-              px: 1,
+              fontSize: '0.8rem',
+              px: 1.25,
             },
           }}
         >
@@ -268,6 +320,19 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
           </Typography>
         ) : (
           <Box>
+            {activeAgent === 'report' && (
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1.5 }}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<DownloadOutlinedIcon sx={{ fontSize: 15 }} />}
+                  onClick={handleDownloadReport}
+                  sx={{ fontSize: '0.75rem', py: 0.35, borderColor: '#cbd5e1', color: 'text.secondary' }}
+                >
+                  Download .md
+                </Button>
+              </Box>
+            )}
             <Box sx={markdownSx}>
               <ReactMarkdown>{markdownContent}</ReactMarkdown>
             </Box>

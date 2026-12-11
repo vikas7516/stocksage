@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Divider,
   Drawer,
   Grid,
@@ -26,6 +27,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
+import HistoryIcon from '@mui/icons-material/History'
+import CloseIcon from '@mui/icons-material/Close'
 import SearchIcon from '@mui/icons-material/Search'
 import GearAnimation from '../components/GearAnimation'
 import StockChart from '../components/StockChart'
@@ -115,6 +118,10 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [mobileChatOpen, setMobileChatOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyItems, setHistoryItems] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyNote, setHistoryNote] = useState('')
 
   useEffect(() => {
     let active = true
@@ -122,8 +129,11 @@ export default function DashboardPage() {
       setLoading(true)
       setError('')
       try {
+        const token = localStorage.getItem('stocksage_token')
+        const headers = token ? { Authorization: `Bearer ${token}` } : {}
         const res = await fetch(
-          `${API_URL}/api/agents/analyze?symbol=${encodeURIComponent(symbol)}&period=${period}`
+          `${API_URL}/api/agents/analyze?symbol=${encodeURIComponent(symbol)}&period=${period}`,
+          { headers }
         )
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}))
@@ -144,6 +154,32 @@ export default function DashboardPage() {
     loadResearch()
     return () => { active = false }
   }, [symbol, period])
+
+  const openHistoryDrawer = async () => {
+    setHistoryOpen(true)
+    const token = localStorage.getItem('stocksage_token')
+    if (!token) {
+      setHistoryItems([])
+      setHistoryNote('Sign in to save and revisit past research reports.')
+      return
+    }
+    setHistoryLoading(true)
+    setHistoryNote('')
+    try {
+      const res = await fetch(`${API_URL}/api/history?limit=20`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!res.ok) {
+        throw new Error(res.status === 401 ? 'Session expired — please sign in again.' : 'Could not load history.')
+      }
+      const data = await res.json()
+      setHistoryItems(data.items || [])
+    } catch (err) {
+      setHistoryNote(err.message || 'Could not load history.')
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
 
   const handleSwitchSymbol = (nextSym) => {
     const clean = nextSym.trim().toUpperCase()
@@ -243,6 +279,15 @@ export default function DashboardPage() {
               Agents
             </Button>
           )}
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<HistoryIcon />}
+            onClick={openHistoryDrawer}
+            sx={{ borderColor: '#cbd5e1', color: 'text.secondary' }}
+          >
+            History
+          </Button>
           <Button
             variant="outlined"
             size="small"
@@ -536,6 +581,84 @@ export default function DashboardPage() {
           </Drawer>
         )}
       </Box>
+
+      {/* Persisted Research History Drawer */}
+      <Drawer
+        anchor="left"
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        PaperProps={{ sx: { width: '90vw', maxWidth: 380, p: 2.5 } }}
+      >
+        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+          <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '1.05rem' }}>
+            Saved Research History
+          </Typography>
+          <IconButton size="small" onClick={() => setHistoryOpen(false)}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </Stack>
+        <Divider sx={{ mb: 2 }} />
+
+        {historyLoading ? (
+          <Box sx={{ py: 6, textAlign: 'center' }}>
+            <CircularProgress size={24} />
+          </Box>
+        ) : historyNote ? (
+          <Box sx={{ py: 2 }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
+              {historyNote}
+            </Typography>
+            <Button variant="contained" size="small" onClick={() => navigate('/login')}>
+              Sign in
+            </Button>
+          </Box>
+        ) : historyItems.length === 0 ? (
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            No saved research runs yet. Run any stock analysis while signed in to record history.
+          </Typography>
+        ) : (
+          <Stack spacing={1.25}>
+            {historyItems.map((item) => (
+              <Box
+                key={item.id}
+                onClick={() => {
+                  if (item.requested_period) setPeriod(item.requested_period)
+                  handleSwitchSymbol(item.ticker_symbol)
+                  setHistoryOpen(false)
+                }}
+                sx={{
+                  p: 1.5,
+                  borderRadius: '10px',
+                  border: '1px solid #e2e8f0',
+                  cursor: 'pointer',
+                  '&:hover': { borderColor: '#1a56db', bgcolor: '#f8fafc' },
+                }}
+              >
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.5 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    {item.ticker_symbol} · {(item.requested_period || '3mo').toUpperCase()}
+                  </Typography>
+                  {item.recommendation && (
+                    <Chip
+                      label={item.recommendation}
+                      size="small"
+                      sx={{ height: 20, fontSize: '0.68rem', fontWeight: 700 }}
+                    />
+                  )}
+                </Stack>
+                {item.summary && (
+                  <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', mb: 0.5 }}>
+                    {item.summary.slice(0, 110)}{item.summary.length > 110 ? '...' : ''}
+                  </Typography>
+                )}
+                <Typography variant="caption" sx={{ color: '#94a3b8', fontSize: '0.7rem' }}>
+                  {item.created_at ? new Date(item.created_at).toLocaleString('en-IN') : ''}
+                </Typography>
+              </Box>
+            ))}
+          </Stack>
+        )}
+      </Drawer>
     </Box>
   )
 }
