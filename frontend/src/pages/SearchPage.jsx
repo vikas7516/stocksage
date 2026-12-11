@@ -27,7 +27,7 @@ const FALLBACK_STOCKS = [
   { ticker_symbol: 'HDFCBANK', company_name: 'HDFC Bank Limited', yfinance_symbol: 'HDFCBANK.NS', exchange: 'NSE', sector: 'Banking & Financial Services' },
   { ticker_symbol: 'ICICIBANK', company_name: 'ICICI Bank Limited', yfinance_symbol: 'ICICIBANK.NS', exchange: 'NSE', sector: 'Banking & Financial Services' },
   { ticker_symbol: 'WIPRO', company_name: 'Wipro Limited', yfinance_symbol: 'WIPRO.NS', exchange: 'NSE', sector: 'Information Technology' },
-  { ticker_symbol: 'TATAMOTORS', company_name: 'Tata Motors Limited', yfinance_symbol: 'TATAMOTORS.NS', exchange: 'NSE', sector: 'Automobile' },
+  { ticker_symbol: 'TMPV', company_name: 'Tata Motors Passenger Vehicles Limited', yfinance_symbol: 'TMPV.NS', exchange: 'NSE', sector: 'Automobile' },
   { ticker_symbol: 'SBIN', company_name: 'State Bank of India', yfinance_symbol: 'SBIN.NS', exchange: 'NSE', sector: 'Banking & Financial Services' },
 ]
 
@@ -36,7 +36,7 @@ const QUICK_CHIPS = [
   { symbol: 'RELIANCE', label: 'Reliance' },
   { symbol: 'HDFCBANK', label: 'HDFC Bank' },
   { symbol: 'TCS', label: 'TCS' },
-  { symbol: 'TATAMOTORS', label: 'Tata Motors' },
+  { symbol: 'ICICIBANK', label: 'ICICI Bank' },
 ]
 
 export default function SearchPage() {

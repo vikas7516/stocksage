@@ -16,3 +16,18 @@ export const supabase = supabaseUrl && supabaseKey
   ? createClient(supabaseUrl, supabaseKey)
   : null
 
+export async function getActiveAccessToken() {
+  if (supabase) {
+    try {
+      const { data } = await supabase.auth.getSession()
+      const freshToken = data?.session?.access_token
+      if (freshToken) {
+        localStorage.setItem('stocksage_token', freshToken)
+        return freshToken
+      }
+    } catch {
+      // Fallback to stored token below
+    }
+  }
+  return localStorage.getItem('stocksage_token') || null
+}

@@ -34,8 +34,9 @@ import GearAnimation from '../components/GearAnimation'
 import StockChart from '../components/StockChart'
 import AgentChatSidebar from '../components/AgentChatSidebar'
 import { API_URL } from '../lib/api'
+import { getActiveAccessToken } from '../lib/supabaseClient'
 
-const QUICK_SWITCH = ['INFY', 'TCS', 'RELIANCE', 'HDFCBANK', 'TATAMOTORS']
+const QUICK_SWITCH = ['INFY', 'TCS', 'RELIANCE', 'HDFCBANK', 'ICICIBANK']
 
 function fmtVal(val, suffix = '') {
   if (val === null || val === undefined) return 'N/A'
@@ -129,7 +130,7 @@ export default function DashboardPage() {
       setLoading(true)
       setError('')
       try {
-        const token = localStorage.getItem('stocksage_token')
+        const token = await getActiveAccessToken()
         const headers = token ? { Authorization: `Bearer ${token}` } : {}
         const res = await fetch(
           `${API_URL}/api/agents/analyze?symbol=${encodeURIComponent(symbol)}&period=${period}`,
@@ -157,7 +158,7 @@ export default function DashboardPage() {
 
   const openHistoryDrawer = async () => {
     setHistoryOpen(true)
-    const token = localStorage.getItem('stocksage_token')
+    const token = await getActiveAccessToken()
     if (!token) {
       setHistoryItems([])
       setHistoryNote('Sign in to save and revisit past research reports.')

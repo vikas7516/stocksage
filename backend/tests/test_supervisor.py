@@ -13,7 +13,7 @@ from app.agents.supervisor import execute_research_workflow
 from app.agents.technical_agent import TechnicalAgentOutput
 from app.db.persistence import _map_agent_status, _normalize_timestamp, save_research_run
 from app.main import app
-from app.routers.auth import optional_jwt, verify_jwt
+from app.routers.auth import _decode_supabase_jwt, optional_jwt, verify_jwt
 
 client = TestClient(app)
 
@@ -304,3 +304,16 @@ def test_analyze_endpoint_runs_supervisor_and_persists_when_signed_in():
             assert m_save.call_count == 1
     finally:
         app.dependency_overrides.pop(optional_jwt, None)
+
+
+def test_decode_supabase_es256_jwt_uses_jwks():
+    fake_jwks = {"keys": [{"kid": "k1", "alg": "ES256"}]}
+    with (
+        patch("app.routers.auth.jwt.get_unverified_header", return_value={"alg": "ES256", "kid": "k1"}),
+        patch("app.routers.auth._get_jwks", return_value=fake_jwks),
+        patch("app.routers.auth.jwt.decode", return_value={"sub": "u-es256", "email": "a@b.com"}) as m_decode,
+    ):
+        payload = _decode_supabase_jwt("header.payload.sig")
+    assert payload["sub"] == "u-es256"
+    assert m_decode.call_args.kwargs["algorithms"] == ["ES256"]
+
