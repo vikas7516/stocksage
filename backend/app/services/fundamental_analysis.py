@@ -1,8 +1,13 @@
 """Deterministic fundamental ratio calculations and financial statement parser."""
 
-from typing import Any, Dict, List, Optional
+import logging
 import math
+import re
+from typing import Any, Dict, List, Optional
+import httpx
 import yfinance as yf
+
+logger = logging.getLogger(__name__)
 
 
 def _safe_num(val: Any) -> Optional[float]:
@@ -67,14 +72,15 @@ def compute_yoy_growth(current_value: Optional[float], previous_value: Optional[
 
 
 def _extract_row_values(statement_df: Any, candidate_keys: List[str]) -> List[Optional[float]]:
-    """Extracts up to 3 most recent period values for the first matching line item."""
+    """Extracts up to 3 most recent non-null period values for the first matching line item."""
     if statement_df is None or getattr(statement_df, "empty", True):
         return []
     for key in candidate_keys:
         if key in statement_df.index:
             row = statement_df.loc[key]
-            vals = [_safe_num(v) for v in row.values[:3]]
-            return vals
+            vals = [v for v in (_safe_num(x) for x in row.values) if v is not None][:3]
+            if vals:
+                return vals
     return []
 
 
@@ -210,10 +216,70 @@ def compute_fundamentals_from_inputs(
     }
 
 
+def _parse_indian_number(raw: Optional[str]) -> Optional[float]:
+    if not raw:
+        return None
+    return _safe_num(raw.replace(",", "").strip())
+
+
+def _fetch_screener_nse_snapshot(symbol: str) -> Dict[str, Any]:
+    """
+    Fallback public NSE fundamentals parser (Screener.in) used when Yahoo Finance
+    quoteSummary/crumb is rate-limited (HTTP 429/401) on shared cloud hosting.
+    """
+    base = symbol.split(".")[0].strip().upper()
+    if not base:
+        return {}
+
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; StockSage/1.0)"}
+    try:
+        with httpx.Client(timeout=6.0, follow_redirects=True) as client:
+            for suffix in ("/consolidated/", "/"):
+                resp = client.get(f"https://www.screener.in/company/{base}{suffix}", headers=headers)
+                if resp.status_code != 200:
+                    continue
+                pairs = dict(
+                    re.findall(
+                        r'<span class="name">\s*(.*?)\s*</span>.*?<span class="number">([\d,.\-]+)</span>',
+                        resp.text,
+                        re.S,
+                    )
+                )
+                if pairs:
+                    h1 = re.search(r"<h1[^>]*>(.*?)</h1>", resp.text, re.S)
+                    comp_name = re.sub(r"<[^>]+>", "", h1.group(1)).strip() if h1 else None
+                    mcap_cr = _parse_indian_number(pairs.get("Market Cap"))
+                    return {
+                        "company_name": comp_name,
+                        "price": _parse_indian_number(pairs.get("Current Price")),
+                        "market_cap": round(mcap_cr * 1e7, 2) if mcap_cr is not None else None,
+                        "pe_ratio": _parse_indian_number(pairs.get("Stock P/E")),
+                        "book_value": _parse_indian_number(pairs.get("Book Value")),
+                        "dividend_yield_pct": _parse_indian_number(pairs.get("Dividend Yield")),
+                        "roe_pct": _parse_indian_number(pairs.get("ROE")),
+                    }
+    except Exception as exc:
+        logger.debug("Screener fallback lookup skipped for %s: %s", symbol, exc)
+    return {}
+
+
 def fetch_and_compute_fundamentals(symbol: str) -> Dict[str, Any]:
     """Fetches yfinance statements and info for `symbol` and runs deterministic ratio math."""
     ticker = yf.Ticker(symbol)
-    info = ticker.info or {}
+    try:
+        info = ticker.info or {}
+    except Exception:
+        info = {}
+
+    fast_price = None
+    fast_mcap = None
+    try:
+        fi = ticker.fast_info
+        if fi:
+            fast_price = _safe_num(fi.get("lastPrice"))
+            fast_mcap = _safe_num(fi.get("marketCap"))
+    except Exception:
+        pass
 
     try:
         income_stmt = ticker.income_stmt
@@ -237,10 +303,10 @@ def fetch_and_compute_fundamentals(symbol: str) -> Dict[str, Any]:
     ca_vals = _extract_row_values(balance_sheet, ["Current Assets"])
     cl_vals = _extract_row_values(balance_sheet, ["Current Liabilities"])
 
-    price = _safe_num(info.get("currentPrice") or info.get("regularMarketPrice"))
+    price = _safe_num(info.get("currentPrice") or info.get("regularMarketPrice")) or fast_price
     eps = _safe_num(info.get("trailingEps"))
     bvps = _safe_num(info.get("bookValue"))
-    market_cap = _safe_num(info.get("marketCap"))
+    market_cap = _safe_num(info.get("marketCap")) or fast_mcap
     div_yield_raw = _safe_num(info.get("dividendYield"))
     dividend_yield_pct = round(div_yield_raw * 100.0, 2) if div_yield_raw is not None and div_yield_raw < 1 else div_yield_raw
 
@@ -257,6 +323,25 @@ def fetch_and_compute_fundamentals(symbol: str) -> Dict[str, Any]:
         "revenue_growth_pct": round(float(info["revenueGrowth"]) * 100.0, 2) if _safe_num(info.get("revenueGrowth")) is not None else None,
         "earnings_growth_pct": round(float(info["earningsGrowth"]) * 100.0, 2) if _safe_num(info.get("earningsGrowth")) is not None else None,
     }
+
+    company_name = info.get("shortName") or info.get("longName")
+    sector = info.get("sector")
+
+    # Cloud-hosting fallback: if Yahoo quoteSummary (crumb) returned empty/401, fill missing NSE ratios
+    if price is None or market_cap is None or bvps is None or (eps is None and info_fallbacks["pe_ratio"] is None):
+        sc = _fetch_screener_nse_snapshot(symbol)
+        if sc:
+            price = price or sc.get("price")
+            market_cap = market_cap or sc.get("market_cap")
+            bvps = bvps or sc.get("book_value")
+            dividend_yield_pct = dividend_yield_pct if dividend_yield_pct is not None else sc.get("dividend_yield_pct")
+            company_name = company_name or sc.get("company_name")
+            if info_fallbacks["pe_ratio"] is None and sc.get("pe_ratio") is not None:
+                info_fallbacks["pe_ratio"] = sc["pe_ratio"]
+            if info_fallbacks["roe_pct"] is None and sc.get("roe_pct") is not None:
+                info_fallbacks["roe_pct"] = sc["roe_pct"]
+            if eps is None and price is not None and sc.get("pe_ratio") and sc["pe_ratio"] > 0:
+                eps = round(price / sc["pe_ratio"], 2)
 
     return compute_fundamentals_from_inputs(
         symbol=symbol,
@@ -276,6 +361,6 @@ def fetch_and_compute_fundamentals(symbol: str) -> Dict[str, Any]:
         dividend_yield_pct=dividend_yield_pct,
         info_fallbacks=info_fallbacks,
         historical_financials=hist_fin,
-        company_name=info.get("shortName") or info.get("longName"),
-        sector=info.get("sector"),
+        company_name=company_name,
+        sector=sector,
     )

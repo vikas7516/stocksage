@@ -317,3 +317,35 @@ def test_decode_supabase_es256_jwt_uses_jwks():
     assert payload["sub"] == "u-es256"
     assert m_decode.call_args.kwargs["algorithms"] == ["ES256"]
 
+
+def test_fundamentals_recovers_when_yfinance_info_fails():
+    from app.services.fundamental_analysis import fetch_and_compute_fundamentals
+
+    mock_ticker = MagicMock()
+    mock_ticker.info = {}
+    mock_ticker.fast_info = {"lastPrice": 1204.0, "marketCap": 4876994682140.0}
+    mock_ticker.income_stmt = pd.DataFrame()
+    mock_ticker.balance_sheet = pd.DataFrame()
+
+    screener_data = {
+        "company_name": "Infosys Ltd",
+        "price": 1204.0,
+        "market_cap": 4886530000000.0,
+        "pe_ratio": 15.4,
+        "book_value": 244.0,
+        "dividend_yield_pct": 3.99,
+        "roe_pct": 31.9,
+    }
+    with (
+        patch("app.services.fundamental_analysis.yf.Ticker", return_value=mock_ticker),
+        patch("app.services.fundamental_analysis._fetch_screener_nse_snapshot", return_value=screener_data),
+    ):
+        res = fetch_and_compute_fundamentals("INFY.NS")
+
+    assert res["valuation"]["current_price"] == 1204.0
+    assert res["valuation"]["pe_ratio"] == 15.4
+    assert res["valuation"]["pb_ratio"] == 4.93
+    assert res["valuation"]["eps"] == 78.18
+    assert res["profitability"]["roe_pct"] == 31.9
+
+
