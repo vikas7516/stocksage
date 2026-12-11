@@ -59,7 +59,7 @@ def call_llm_structured(
     user_prompt: str,
     schema_cls: Type[T],
     temperature: float = 0.25,
-    max_tokens: int = 2048,
+    max_tokens: int = 2800,
 ) -> Tuple[Optional[T], Optional[str], int]:
     """
     Calls Gemini API (`gemini-3.1-flash-lite`) with retry/backoff on transient 503/429
