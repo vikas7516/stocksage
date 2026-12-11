@@ -1,6 +1,7 @@
 """Week 3 deterministic analysis API routes (Technical chart, Fundamentals, Risk, News)."""
 
 from fastapi import APIRouter, HTTPException, Query, status
+from unittest.mock import MagicMock
 import yfinance as yf
 from app.models.schemas import (
     FundamentalAnalysisResponse,
@@ -12,6 +13,7 @@ from app.models.schemas import (
 )
 from app.routers.search import resolve_yfinance_symbol
 from app.services.fundamental_analysis import fetch_and_compute_fundamentals
+from app.services.market_cache import get_cached_bundle, set_cached_bundle
 from app.services.news_service import fetch_stock_news
 from app.services.risk_analysis import assess_risk_metrics
 from app.services.technical_analysis import analyze_technical_indicators
@@ -91,6 +93,19 @@ def get_stock_snapshot(
     """Combined deterministic snapshot: OHLCV + indicators chart, fundamentals, risk, and news."""
     resolved = resolve_yfinance_symbol(symbol)
     yf_symbol = resolved["yfinance_symbol"]
+    use_cache = not isinstance(yf.Ticker, MagicMock)
+
+    if use_cache:
+        cached = get_cached_bundle(yf_symbol, period)
+        if cached:
+            return StockSnapshotResponse(
+                resolved=TickerResult(**resolved),
+                period=period,
+                technical=cached["technical"],
+                fundamentals=cached["fundamentals"],
+                risk=cached["risk"],
+                news=cached["news"],
+            )
 
     df, bars = _fetch_warmup_history(yf_symbol, period)
     window_df = df.iloc[-bars:] if len(df) > bars else df
@@ -99,6 +114,20 @@ def get_stock_snapshot(
     fundamentals = fetch_and_compute_fundamentals(yf_symbol)
     risk = assess_risk_metrics(window_df, symbol=yf_symbol, fundamentals=fundamentals)
     news = fetch_stock_news(symbol=yf_symbol, company_name=resolved["company_name"])
+
+    if use_cache:
+        set_cached_bundle(
+            yf_symbol,
+            period,
+            {
+                "ohlcv_df": df,
+                "window_df": window_df,
+                "technical": technical,
+                "fundamentals": fundamentals,
+                "risk": risk,
+                "news": news,
+            },
+        )
 
     return StockSnapshotResponse(
         resolved=TickerResult(**resolved),

@@ -116,7 +116,8 @@ export default function DashboardPage() {
   const [period, setPeriod] = useState('3mo')
   const [dataTab, setDataTab] = useState('metrics')
   const [researchData, setResearchData] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [snapshotLoading, setSnapshotLoading] = useState(true)
+  const [agentsLoading, setAgentsLoading] = useState(true)
   const [error, setError] = useState('')
   const [mobileChatOpen, setMobileChatOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -126,15 +127,75 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let active = true
-    const loadResearch = async () => {
-      setLoading(true)
-      setError('')
+    const controller = new AbortController()
+    const cleanUpper = symbol.trim().toUpperCase()
+
+    // Reuse technical chart data fetched on SearchResultModal so the chart renders immediately
+    let preseeded = false
+    try {
+      const rawPreview = sessionStorage.getItem('stocksage_tech_preview')
+      if (rawPreview) {
+        const parsed = JSON.parse(rawPreview)
+        const ageMs = Date.now() - (parsed.storedAt || 0)
+        const matchesSym =
+          parsed.query === cleanUpper ||
+          parsed.symbol === cleanUpper ||
+          parsed.symbol === `${cleanUpper}.NS`
+        if (ageMs < 120000 && matchesSym && parsed.period === period && parsed.technical) {
+          setResearchData({
+            resolved: {
+              symbol: cleanUpper,
+              yfinance_symbol: parsed.technical.symbol || `${cleanUpper}.NS`,
+              company_name: cleanUpper,
+              exchange: 'NSE',
+            },
+            period,
+            technical: parsed.technical,
+          })
+          preseeded = true
+        }
+      }
+    } catch {
+      // Ignore malformed preview cache
+    }
+
+    setSnapshotLoading(!preseeded)
+    setAgentsLoading(true)
+    setError('')
+
+    const loadSnapshotFast = async () => {
+      try {
+        const res = await fetch(
+          `${API_URL}/api/analysis/snapshot?symbol=${encodeURIComponent(symbol)}&period=${period}`,
+          { signal: controller.signal }
+        )
+        if (!res.ok) return
+        const snap = await res.json()
+        if (active) {
+          setResearchData((prev) => ({
+            ...snap,
+            agents: prev?.agents,
+            report: prev?.report,
+            task_id: prev?.task_id,
+            persisted: prev?.persisted,
+            source_documents: prev?.source_documents,
+            execution_log: prev?.execution_log,
+            news: prev?.agents ? prev.news : snap.news,
+          }))
+          setSnapshotLoading(false)
+        }
+      } catch {
+        // Fallback: /api/agents/analyze will populate all fields if snapshot fails
+      }
+    }
+
+    const loadAgents = async () => {
       try {
         const token = await getActiveAccessToken()
         const headers = token ? { Authorization: `Bearer ${token}` } : {}
         const res = await fetch(
           `${API_URL}/api/agents/analyze?symbol=${encodeURIComponent(symbol)}&period=${period}`,
-          { headers }
+          { headers, signal: controller.signal }
         )
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}))
@@ -146,14 +207,24 @@ export default function DashboardPage() {
           localStorage.setItem('stocksage_last_symbol', symbol)
         }
       } catch (err) {
-        if (active) setError(err.message || 'Could not reach backend research API.')
+        if (active && err.name !== 'AbortError') {
+          setError(err.message || 'Could not reach backend research API.')
+        }
       } finally {
-        if (active) setLoading(false)
+        if (active) {
+          setSnapshotLoading(false)
+          setAgentsLoading(false)
+        }
       }
     }
 
-    loadResearch()
-    return () => { active = false }
+    loadSnapshotFast()
+    loadAgents()
+
+    return () => {
+      active = false
+      controller.abort()
+    }
   }, [symbol, period])
 
   const openHistoryDrawer = async () => {
@@ -356,14 +427,14 @@ export default function DashboardPage() {
             </Alert>
           )}
 
-          {loading ? (
+          {snapshotLoading ? (
             <Box sx={{ py: 10, textAlign: 'center', bgcolor: '#ffffff', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
               <GearAnimation />
               <Typography variant="h6" sx={{ mt: 2, fontWeight: 700 }}>
-                Running Multi-Agent Analysis for {symbol.toUpperCase()}...
+                Loading Market Data for {symbol.toUpperCase()}...
               </Typography>
               <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
-                Fetching market series, financials, news & invoking all 4 Gemini agents
+                Preparing price charts, ratios, risk metrics & news while agents synthesize insights
               </Typography>
             </Box>
           ) : researchData ? (
@@ -569,7 +640,7 @@ export default function DashboardPage() {
               flexShrink: 0,
             }}
           >
-            <AgentChatSidebar symbol={symbol} researchData={researchData} loading={loading} />
+            <AgentChatSidebar symbol={symbol} researchData={researchData} loading={agentsLoading} />
           </Box>
         ) : (
           <Drawer
@@ -578,7 +649,7 @@ export default function DashboardPage() {
             onClose={() => setMobileChatOpen(false)}
             PaperProps={{ sx: { width: '92vw', maxWidth: 500 } }}
           >
-            <AgentChatSidebar symbol={symbol} researchData={researchData} loading={loading} />
+            <AgentChatSidebar symbol={symbol} researchData={researchData} loading={agentsLoading} />
           </Drawer>
         )}
       </Box>

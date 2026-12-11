@@ -65,6 +65,20 @@ export default function SearchResultModal({ open, onClose, companyName }) {
         )
         if (res.ok) {
           const json = await res.json()
+          try {
+            sessionStorage.setItem(
+              'stocksage_tech_preview',
+              JSON.stringify({
+                query: cleanSym.toUpperCase(),
+                symbol: (json.symbol || fallbackSymbol).toUpperCase(),
+                period: '3mo',
+                technical: json,
+                storedAt: Date.now(),
+              })
+            )
+          } catch {
+            // Ignore sessionStorage quota issues
+          }
           const ret = json.period_return_pct
           setPreviewData({
             exchange: 'NSE',

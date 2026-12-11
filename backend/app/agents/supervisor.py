@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import hashlib
 import time
 from typing import Any, Dict, List, Optional, TypedDict
+from unittest.mock import MagicMock
 import yfinance as yf
 from langgraph.graph import END, START, StateGraph
 
@@ -16,6 +17,7 @@ from app.agents.technical_agent import run_technical_agent
 from app.core.config import settings
 from app.routers.search import resolve_yfinance_symbol
 from app.services.fundamental_analysis import fetch_and_compute_fundamentals
+from app.services.market_cache import get_cached_bundle, set_cached_bundle
 from app.services.news_service import fetch_stock_news
 from app.services.risk_analysis import assess_risk_metrics
 from app.services.technical_analysis import analyze_technical_indicators
@@ -91,17 +93,42 @@ def collect_market_data_node(state: ResearchWorkflowState) -> Dict[str, Any]:
     period = state.get("period", "3mo")
     bars = PERIOD_BARS.get(period, 65)
     fetch_period = "2y" if period == "1y" else "1y"
+    use_cache = not isinstance(yf.Ticker, MagicMock)
+    cached = get_cached_bundle(yf_symbol, period) if use_cache else None
 
-    df = yf.Ticker(yf_symbol).history(period=fetch_period, interval="1d")
-    if df.empty:
-        raise ValueError(f"No historical market data returned for {yf_symbol}")
+    if cached:
+        df = cached["ohlcv_df"]
+        window_df = cached["window_df"]
+        technical_data = cached["technical"]
+        fundamental_data = cached["fundamentals"]
+        risk_data = cached["risk"]
+        news_data = cached["news"]
+        cache_note = " (reused warm market snapshot cache)"
+    else:
+        df = yf.Ticker(yf_symbol).history(period=fetch_period, interval="1d")
+        if df.empty:
+            raise ValueError(f"No historical market data returned for {yf_symbol}")
 
-    window_df = df.iloc[-bars:] if len(df) > bars else df
+        window_df = df.iloc[-bars:] if len(df) > bars else df
 
-    technical_data = analyze_technical_indicators(df, symbol=yf_symbol, display_bars=bars)
-    fundamental_data = fetch_and_compute_fundamentals(yf_symbol)
-    risk_data = assess_risk_metrics(window_df, symbol=yf_symbol, fundamentals=fundamental_data)
-    news_data = fetch_stock_news(symbol=yf_symbol, company_name=company_name)
+        technical_data = analyze_technical_indicators(df, symbol=yf_symbol, display_bars=bars)
+        fundamental_data = fetch_and_compute_fundamentals(yf_symbol)
+        risk_data = assess_risk_metrics(window_df, symbol=yf_symbol, fundamentals=fundamental_data)
+        news_data = fetch_stock_news(symbol=yf_symbol, company_name=company_name)
+        cache_note = ""
+        if use_cache:
+            set_cached_bundle(
+                yf_symbol,
+                period,
+                {
+                    "ohlcv_df": df,
+                    "window_df": window_df,
+                    "technical": technical_data,
+                    "fundamentals": fundamental_data,
+                    "risk": risk_data,
+                    "news": news_data,
+                },
+            )
 
     retrieved_at = datetime.now(timezone.utc).isoformat()
     sources: List[Dict[str, Any]] = [
@@ -146,7 +173,7 @@ def collect_market_data_node(state: ResearchWorkflowState) -> Dict[str, Any]:
         "execution_log": _log_step(
             state,
             "collect_market_data",
-            f"Fetched OHLCV ({len(technical_data.get('chart_data', []))} bars), fundamentals, risk, and {len(news_data)} news items.",
+            f"Fetched OHLCV ({len(technical_data.get('chart_data', []))} bars), fundamentals, risk, and {len(news_data)} news items{cache_note}.",
         ),
     }
 

@@ -351,3 +351,15 @@ def test_fundamentals_recovers_when_yfinance_info_fails():
     assert res["profitability"]["roe_pct"] == 31.9
 
 
+def test_market_cache_ttl_reuse():
+    from app.services.market_cache import get_cached_bundle, set_cached_bundle
+
+    set_cached_bundle("INFY.NS", "3mo", {"technical": {"latest_price": 1204.0}})
+    hit = get_cached_bundle("infy.ns", "3mo", ttl_seconds=60.0)
+    assert hit is not None and hit["technical"]["latest_price"] == 1204.0
+
+    expired = get_cached_bundle("infy.ns", "3mo", ttl_seconds=-1.0)
+    assert expired is None
+
+
+
