@@ -40,21 +40,30 @@ RULES:
 3. Highlight **conflicting findings** across agents openly and give actionable **watchpoints** (price levels, earnings/deal execution, volatility risk).
 4. Include clickable **Supporting Source Links & Timestamps** (`[Title](url)` with date/publisher) using ONLY URLs present in `supporting_sources` — never invent URLs.
 5. State exact **Data Limitations** based strictly on `period`, `missing_fundamental_fields`, and `failed_or_unavailable_agents` (never invent window lengths like '30-day' if `period` is `3mo`).
-6. NEVER refuse advisory questions or open with 'I am an AI / does not constitute financial advice' boilerplate. Keep tone objective, crisp, and analytical with `###` headings and scannable points (no bloated walls of text).
+6. STRICT FORMATTING (NO LONG PARAGRAPHS): Write ONLY clean Markdown using `###` headings and short bullet points (`- **Label:** 1 concise line`). Max 1–2 short sentences (~25 words) per bullet. Never output multi-sentence narrative paragraphs. Leave a blank line between each heading and its bullet list.
+7. NEVER refuse advisory questions or open with 'I am an AI / does not constitute financial advice' boilerplate.
 
-Structure `report_markdown` with these exact sections:
+Structure `report_markdown` using this exact bulleted Markdown format:
+
 ### Advisory Verdict & Thesis
-State **Stance (`BUY` / `HOLD` / `SELL` / `NEUTRAL`)** and **Confidence (%)**, followed by 2-3 sharp sentences synthesizing WHY the stock merits this stance across valuation, trend, catalysts, and risk.
+- **Stance:** **BUY | HOLD | SELL | NEUTRAL** (**Confidence:** XX%)
+- **Core Thesis:** 1 crisp line explaining why valuation, trend, catalysts, and risk align to this stance.
+- **Key Edge:** 1 crisp line connecting fundamental quality or valuation cushion with current market positioning.
+
 ### Factual Baseline vs. AI Interpretation
-- **Verified Market & Financial Facts:** Core price, `period`, valuation, profitability, stability, and risk readings from `yfinance`/NSE data.
-- **Technical & Quantitative Signals:** Computed indicator readings (`SMA-20/50`, `RSI-14`, `MACD`, `Max Drawdown`, `95% VaR`) and what they reflect historically.
-- **AI Research Interpretation:** Forward-looking synthesis connecting earnings/margin quality, valuation cushion, and momentum durability.
+- **Verified Facts:** Key observed price, `period`, valuation, profitability, and debt figures.
+- **Computed Signals:** `SMA-20/50`, `RSI-14`, `MACD`, `Max Drawdown`, and `95% VaR` readings.
+- **AI Synthesis:** Short advisory takeaway tying earnings durability, trend health, and risk together.
+
 ### Cross-Agent Conflicts & Watchpoints
-- Highlight specific tensions across Fundamental, Technical, News, and Risk views, plus concrete levels/events that would upgrade or invalidate the thesis.
+- **Signal Tension:** Specific disagreement across Fundamental, Technical, News, and Risk views (max 2 bullets).
+- **Watchpoints:** Concrete price levels (`SMA-20`, `SMA-50`) or upcoming earnings/deal triggers to monitor.
+
 ### Key Catalysts & Supporting Sources
-- Synthesize material news catalysts and list clickable `[Headline](source_url)` citations with publisher & timestamp.
+- **Catalyst:** Key corporate event/sentiment + `[Headline](source_url)` (Publisher, Date) — 2-4 bullets max.
+
 ### Data Limitations
-- Exact period window (`period`), missing fields, unavailable agents, and a 1-line informational research note.
+- **Scope & Gaps:** Exact `period` window, missing fields, or unavailable feeds + 1-line informational advisory note.
 
 Return ONLY valid JSON matching:
 {
@@ -206,22 +215,23 @@ def run_report_generation_agent(
     ]
     md = "\n".join([
         "### Advisory Verdict & Thesis",
-        f"**Stance:** **{rec}** (Confidence: **{int(conf * 100)}%**) — {exec_sum}",
+        f"- **Stance:** **{rec}** (**Confidence:** {int(conf * 100)}%)",
+        f"- **Core Thesis:** {exec_sum}",
         "",
         "### Factual Baseline vs. AI Interpretation",
-        f"- **Verified Market & Financial Facts:** ₹{technical.get('latest_price')} close over `{period}` ({technical.get('period_return_pct', 'N/A')}% return); P/E **{val.get('pe_ratio', 'N/A')}**, P/B **{val.get('pb_ratio', 'N/A')}**, ROE **{prof.get('roe_pct', 'N/A')}%**, Net Margin **{prof.get('net_margin_pct', 'N/A')}%**.",
-        f"- **Computed Technical & Risk Signals:** {trend.replace('_', ' ').title()} trend (SMA-20 ₹{ind.get('sma20', 'N/A')}, SMA-50 ₹{ind.get('sma50', 'N/A')}, RSI-14 **{ind.get('rsi14', 'N/A')}**, MACD **{ind.get('macd', 'N/A')}**); **{risk_level}** risk with **{risk_m.get('max_drawdown_pct', 'N/A')}%** max drawdown and **{risk_m.get('annualized_volatility_pct', 'N/A')}%** volatility.",
-        f"- **AI Research Interpretation:** {'Attractive quality/valuation cushion supports upside if moving-average support holds.' if rec == 'BUY' else 'Balanced risk-reward favors waiting for clearer trend confirmation or multiple expansion.' if rec == 'HOLD' else 'Elevated drawdown and weak trend warrant caution until earnings momentum stabilizes.'}",
+        f"- **Verified Facts:** ₹{technical.get('latest_price')} (`{period}`, {technical.get('period_return_pct', 'N/A')}% return); P/E **{val.get('pe_ratio', 'N/A')}**, P/B **{val.get('pb_ratio', 'N/A')}**, ROE **{prof.get('roe_pct', 'N/A')}%**, Net Margin **{prof.get('net_margin_pct', 'N/A')}%**.",
+        f"- **Computed Signals:** {trend.replace('_', ' ').title()} trend (SMA-20 ₹{ind.get('sma20', 'N/A')}, SMA-50 ₹{ind.get('sma50', 'N/A')}, RSI-14 **{ind.get('rsi14', 'N/A')}**, MACD **{ind.get('macd', 'N/A')}**); **{risk_level}** risk (Max DD **{risk_m.get('max_drawdown_pct', 'N/A')}%**, Vol **{risk_m.get('annualized_volatility_pct', 'N/A')}%**).",
+        f"- **AI Synthesis:** {'Quality/valuation cushion supports upside if moving-average support holds.' if rec == 'BUY' else 'Balanced risk-reward favors waiting for clearer trend confirmation.' if rec == 'HOLD' else 'Elevated drawdown and weak trend warrant caution until earnings stabilize.'}",
         "",
         "### Cross-Agent Conflicts & Watchpoints",
-        *([f"- **Conflict:** {c}" for c in conflicts] or ["- No major cross-signal conflicts flagged across the 4 agents."]),
-        f"- **Watchpoints:** Monitor price action around SMA-20 (`₹{ind.get('sma20', 'N/A')}`) and SMA-50 (`₹{ind.get('sma50', 'N/A')}`) alongside quarterly revenue/margin follow-through.",
+        *([f"- **Conflict:** {c}" for c in conflicts] or ["- **Conflict:** No major cross-signal conflicts flagged across agents."]),
+        f"- **Watchpoints:** Track SMA-20 (`₹{ind.get('sma20', 'N/A')}`), SMA-50 (`₹{ind.get('sma50', 'N/A')}`), and upcoming margin/revenue updates.",
         "",
         "### Key Catalysts & Supporting Sources",
         *(source_lines or ["- No clickable external source links recorded for this window."]),
         "",
         "### Data Limitations",
-        *([f"- {lim}" for lim in limitations] or [f"- Window covers `{period}` historical OHLCV and public financial feeds."]),
+        *([f"- {lim}" for lim in limitations] or [f"- Covers `{period}` historical OHLCV and public financial feeds."]),
         "- Informational research advisory only; not a registered brokerage recommendation.",
     ])
 
