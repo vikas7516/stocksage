@@ -1,35 +1,32 @@
-# Slide 1: Milestone 2 Overview (Weeks 3 & 4)
-## StockSage — Financial Analysis Tools & Individual Agents
-- **Goal:** Build verified financial/technical calculations, integrate news sources, and implement 4 independent research agents.
-- **Tech Stack:** FastAPI, pandas, NumPy, yfinance, Google News RSS, Gemini (`gemini-3.5-flash-lite`), React + Plotly, Supabase.
-- **Database Update:** Seeded 60 NSE stocks into Supabase `ticker_map` and wired live search.
+# Slide 1: Milestone 3 Overview (Weeks 5 & 6)
+## StockSage — LangGraph Supervisor & Consolidated Report Generation
+- **Goal:** Orchestrate all 4 specialized research agents via a Supervisor workflow, consolidate findings into one structured report, and store research history in PostgreSQL/Supabase.
+- **Orchestration:** LangGraph `StateGraph` (`supervisor_plan` → `collect_market_data` → `run_specialized_agents` → `validate_outputs` → conditional bounded retry → `generate_report`).
+- **Auth & Persistence:** Supabase JWT verification forwards user context into PostgreSQL (`research_tasks`, `agent_results`, `source_documents`, `research_reports`) under Row-Level Security.
 
 ---
 
-# Slide 2: Quantitative Math & Validation
-All math runs deterministically in Python (`pandas` & `numpy`) before AI interpretation:
-
-- **Technical Indicators:** SMA (20, 50), EMA (20), RSI (14), MACD (12, 26, 9), and Annualized Volatility.
-- **Fundamental Ratios:** P/E, P/B, ROE, Net & Operating Margins, Debt-to-Equity, Current Ratio, YoY Growth, and Multi-Year Financials.
-- **Risk Metrics:** Maximum Drawdown (peak-to-trough %), 95% Daily VaR, and Sharpe Ratio proxy.
-- **Validation:** 23 automated `pytest` tests verifying formulas against independently computed reference values and flagging missing data.
+# Slide 2: LangGraph Supervisor Architecture
+- **Shared Workflow State (`ResearchWorkflowState`):** Passes market data, metrics, agent outputs, retry counters, source metadata, and execution logs across graph nodes.
+- **Conditional Routing & Bounded Retries:** Validates agent outputs (`status`, non-empty content) and retries transient failures at most once (`MAX_AGENT_RETRIES = 1`) before continuing safely.
+- **Conflict & Gap Handling:** Tracks unavailable feeds (e.g., empty news) honestly without inventing data.
 
 ---
 
-# Slide 3: 4 Independent Research Agents
-All 4 agents run in parallel and return strict `Pydantic`-validated schemas:
-
-1. **Fundamental Agent:** Explains revenue/profit trends, debt stability, valuation, and missing data gaps.
-2. **Technical Agent:** Explains trend direction, momentum, and key moving-average levels (with non-prediction caveat).
-3. **News & Sentiment Agent:** Aggregates `yfinance` + Google News RSS headlines, classifies sentiment, and preserves source URLs and publication dates.
-4. **Risk Agent:** Evaluates drawdown/volatility, highlights conflicting signals across data, and outlines bull/bear scenarios.
+# Slide 3: Report Generation Agent & Storage
+- **Consolidated Report (`report_agent.py`):** Synthesizes Fundamental, Technical, News, and Risk views into structured sections:
+  - Executive Summary (`BUY` / `HOLD` / `SELL` / `NEUTRAL` + confidence score)
+  - Company & Valuation Snapshot vs. Technical Signals
+  - Risk, Conflicting Findings & Data Limitations
+- **Auditability:** Separates deterministic metrics from AI commentary and links `yfinance` / Google News RSS URLs with timestamps and content hashes.
+- **History & Export (`history.py`):** Authenticated users can list past runs (`/api/history`) and download `.md` reports.
 
 ---
 
-# Slide 4: Live Demo & Milestone 2 Outcomes Check
-- **Live Demo Flow:** Search any NSE stock → Interactive Plotly chart (Candles/Line, SMA/EMA, RSI, MACD) + Ratios/History/News tabs + 4-Agent sidebar with follow-up Q&A.
-- **PDF Outcomes Verified:**
-  - Individual research agents operational & following defined schemas ✅
-  - Financial ratios, technical indicators & risk metrics tested reproducibly ✅
-  - Interactive technical charts available ✅
-  - News summaries include source links and publication dates ✅
+# Slide 4: Dashboard Demo & Milestone 3 Verification
+- **Updated Sidebar:** Added **Report** tab (consolidated view + `Download .md`) alongside **Fundamental**, **Technical**, **News**, and **Risk** tabs, plus a **History** drawer.
+- **Verified Outcomes:**
+  - LangGraph Supervisor workflow with conditional state transitions & bounded retries ✅
+  - Consolidated Report distinguishing facts, interpretations, conflicts & limitations ✅
+  - Supabase RLS policies pushed and research runs persisted ✅
+  - 32 automated `pytest` tests passing and production React build verified ✅

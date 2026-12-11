@@ -1,17 +1,19 @@
-"""Milestone 2 API router: runs individual research agents and handles chat follow-ups."""
+"""Milestone 2 & 3 API router: runs LangGraph supervisor research workflow and agent chat."""
 
-from concurrent.futures import ThreadPoolExecutor
 import json
 from typing import Any, Dict, List, Literal, Optional
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.agents.fundamental_agent import FundamentalAgentOutput, run_fundamental_agent
 from app.agents.llm_client import call_llm_chat
 from app.agents.news_agent import NewsAgentOutput, run_news_agent
+from app.agents.report_agent import ConsolidatedReportOutput
 from app.agents.risk_agent import RiskAgentOutput, run_risk_agent
+from app.agents.supervisor import execute_research_workflow
 from app.agents.technical_agent import TechnicalAgentOutput, run_technical_agent
 from app.core.config import settings
+from app.db.persistence import save_research_run
 from app.models.schemas import (
     FundamentalAnalysisResponse,
     NewsItem,
@@ -20,6 +22,7 @@ from app.models.schemas import (
     TickerResult,
 )
 from app.routers.analysis import _fetch_warmup_history
+from app.routers.auth import optional_jwt
 from app.routers.search import resolve_yfinance_symbol
 from app.services.fundamental_analysis import fetch_and_compute_fundamentals
 from app.services.news_service import fetch_stock_news
@@ -38,6 +41,8 @@ class AgentOutputsBundle(BaseModel):
 
 
 class FullAgentResearchResponse(BaseModel):
+    task_id: Optional[str] = None
+    persisted: bool = False
     resolved: TickerResult
     period: str
     technical: TechnicalAnalysisResponse
@@ -45,12 +50,15 @@ class FullAgentResearchResponse(BaseModel):
     risk: RiskAnalysisResponse
     news: List[NewsItem]
     agents: AgentOutputsBundle
+    report: ConsolidatedReportOutput
+    source_documents: List[Dict[str, Any]] = Field(default_factory=list)
+    execution_log: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class AgentChatRequest(BaseModel):
     symbol: str
     question: str = Field(..., min_length=1, max_length=1000)
-    agent_focus: Literal["fundamental", "technical", "news", "risk"] = "fundamental"
+    agent_focus: Literal["report", "fundamental", "technical", "news", "risk"] = "report"
     context: Optional[Dict[str, Any]] = None
     history: List[Dict[str, str]] = Field(default_factory=list)
 
@@ -66,73 +74,53 @@ class AgentChatResponse(BaseModel):
 def run_all_individual_agents(
     symbol: str = Query(..., description="NSE ticker or company name, e.g. INFY"),
     period: str = Query("3mo", pattern="^(1mo|3mo|6mo|1y)$"),
+    user: Optional[dict] = Depends(optional_jwt),
 ):
     """
-    Runs deterministic data collection + math, then invokes all 4 Milestone 2 agents
-    (Fundamental, Technical, News in parallel, followed by Risk Agent to detect conflicts).
+    Executes the LangGraph Supervisor workflow: collects market data & sources,
+    runs Fundamental, Technical, News, and Risk agents with bounded retries,
+    synthesizes a consolidated report, and persists to Supabase when signed in.
     """
-    resolved = resolve_yfinance_symbol(symbol)
-    yf_symbol = resolved["yfinance_symbol"]
-    company_name = resolved["company_name"]
+    try:
+        state = execute_research_workflow(symbol_query=symbol, period=period)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
 
-    df, bars = _fetch_warmup_history(yf_symbol, period)
-    window_df = df.iloc[-bars:] if len(df) > bars else df
-
-    technical_data = analyze_technical_indicators(df, symbol=yf_symbol, display_bars=bars)
-    fundamental_data = fetch_and_compute_fundamentals(yf_symbol)
-    risk_data = assess_risk_metrics(window_df, symbol=yf_symbol, fundamentals=fundamental_data)
-    news_data = fetch_stock_news(symbol=yf_symbol, company_name=company_name)
-
-    # Run all 4 Milestone 2 agents simultaneously in parallel (4 RPM << 15 RPM limit)
-    risk_context_fund = {
-        "valuation": fundamental_data.get("valuation"),
-        "profitability": fundamental_data.get("profitability"),
-        "financial_stability": fundamental_data.get("financial_stability"),
-        "growth": fundamental_data.get("growth"),
-        "data_quality": fundamental_data.get("data_quality"),
-    }
-    risk_context_tech = {
-        "latest_price": technical_data.get("latest_price"),
-        "period_return_pct": technical_data.get("period_return_pct"),
-        "indicators": technical_data.get("indicators"),
-        "signals": technical_data.get("signals"),
-    }
-    risk_context_news = [
-        {"title": n["title"], "publisher": n["publisher"], "published_at": n.get("published_at")}
-        for n in news_data[:6]
-    ]
-
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        f_fund = pool.submit(run_fundamental_agent, fundamental_data)
-        f_tech = pool.submit(run_technical_agent, technical_data)
-        f_news = pool.submit(run_news_agent, yf_symbol, news_data)
-        f_risk = pool.submit(
-            run_risk_agent,
-            risk_data,
-            risk_context_fund,
-            risk_context_tech,
-            risk_context_news,
+    agent_outputs = state.get("agent_outputs") or {}
+    task_id: Optional[str] = None
+    persisted = False
+    if user and user.get("sub"):
+        task_id = save_research_run(
+            user_id=user["sub"],
+            raw_token=user.get("_raw_token"),
+            symbol=symbol,
+            period=period,
+            state=state,
         )
-
-        fund_out = f_fund.result()
-        tech_out = f_tech.result()
-        news_out = f_news.result()
-        risk_out = f_risk.result()
+        persisted = bool(task_id)
 
     return FullAgentResearchResponse(
-        resolved=TickerResult(**resolved),
+        task_id=task_id,
+        persisted=persisted,
+        resolved=TickerResult(**state["resolved"]),
         period=period,
-        technical=technical_data,
-        fundamentals=fundamental_data,
-        risk=risk_data,
-        news=news_data,
+        technical=TechnicalAnalysisResponse(**state["technical"]),
+        fundamentals=FundamentalAnalysisResponse(**state["fundamentals"]),
+        risk=RiskAnalysisResponse(**state["risk"]),
+        news=[NewsItem(**item) for item in state["news"]],
         agents=AgentOutputsBundle(
             model=settings.gemini_model,
-            fundamental=fund_out,
-            technical=tech_out,
-            news=news_out,
-            risk=risk_out,
+            fundamental=FundamentalAgentOutput(**agent_outputs["fundamental"]),
+            technical=TechnicalAgentOutput(**agent_outputs["technical"]),
+            news=NewsAgentOutput(**agent_outputs["news"]),
+            risk=RiskAgentOutput(**agent_outputs["risk"]),
         ),
+        report=ConsolidatedReportOutput(**state["report"]),
+        source_documents=state.get("source_documents") or [],
+        execution_log=state.get("execution_log") or [],
     )
 
 
@@ -167,6 +155,7 @@ def run_single_agent(
 def agent_chat_followup(req: AgentChatRequest):
     """Conversational follow-up grounded in the current stock's computed metrics and agent findings."""
     agent_scope = {
+        "report": ("Supervisor & Report Synthesis Agent", "Synthesize across Fundamental, Technical, News, and Risk findings, explain conflicts, and answer overall research questions."),
         "fundamental": ("Fundamental Analysis Agent", "ONLY discuss valuation, profitability, balance sheet, growth, and financial statements."),
         "technical": ("Technical Analysis Agent", "ONLY discuss price action, moving averages, RSI, MACD, volatility, and chart levels."),
         "news": ("News & Sentiment Agent", "ONLY discuss recent news headlines, corporate events, announcements, and news sentiment. Do NOT cite SMA/RSI/MACD or P/E/ROE."),
