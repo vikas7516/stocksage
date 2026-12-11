@@ -1,99 +1,88 @@
-# Slide 1: StockSage — Milestones 1 to 3 Update
-**AI-Powered Multi-Agent NSE Stock Research Platform**
+# Slide 1: StockSage — Milestone 3 Progress Report
+## Multi-Agent NSE Stock Research Analyst
 
-- **Domain:** NSE Equities (Advisory Research, Not a Broker)
-- **Backend:** FastAPI · LangGraph · Gemini · Python (`pandas`, `NumPy`)
-- **Frontend & DB:** React + Material UI + Plotly · Supabase PostgreSQL
-
-**Speaker Note:**
-"Hi everyone. Today I'm presenting our StockSage progress through Milestone 3. StockSage is an AI-powered research platform for NSE stocks that combines quantitative calculations, live market feeds, and multi-agent analysis."
+- **Scope:** Full-stack AI stock research platform for NSE equities (`1mo` / `3mo` / `6mo` / `1y` windows)
+- **Architecture:** React + MUI + Plotly frontend · FastAPI + LangGraph backend · Supabase PostgreSQL & Auth
+- **Current Stage:** Milestones 1, 2, and 3 complete (Weeks 1–6)
 
 ---
 
-# Slide 2: Where We Were (Milestones 1 & 2 Recap)
-**Foundation, Quantitative Math & 4 Independent Agents**
+# Slide 2: Recap — Milestones 1 & 2 (Weeks 1–4)
+## Architecture, Data Pipeline, Quantitative Math & Individual Agents
 
-- **Milestone 1 (Setup):** FastAPI + React skeleton, Supabase Auth, 7-table DB schema, and live NSE ticker search.
-- **Milestone 2 (Math):** Verified Python ratios (`P/E`, `ROE`), technicals (`SMA`, `RSI`, `MACD`), and risk (`Drawdown`, `VaR`).
-- **Milestone 2 (UI & Agents):** Interactive Plotly charts and 4 parallel Gemini agents (`Fundamental`, `Technical`, `News`, `Risk`).
-
-**Speaker Note:**
-"Up to Milestone 2, we built the full-stack setup, Supabase login, live yfinance charts, and deterministic math. We also had four separate agents running independently — but no coordinator, no combined report, and no saved research history."
-
----
-
-# Slide 3: What We Built in Milestone 3 (Weeks 5 & 6)
-**From Isolated Agents to an Orchestrated System**
-
-| Before (Milestone 2) | Now (Milestone 3) |
-| :--- | :--- |
-| 4 agents run separately | **LangGraph Supervisor** coordinates the full pipeline |
-| Individual tab summaries only | **Report Agent** produces 1 unified advisory report |
-| Ephemeral in-memory runs | **PostgreSQL + RLS** saves every task, source & report |
-
-**Speaker Note:**
-"In Milestone 3, we connected those pieces into a real research pipeline: a LangGraph Supervisor to orchestrate agents, a Report Generation Agent to combine their findings, and PostgreSQL persistence so users keep their research history."
+- **Backend & Database Setup:** FastAPI + React skeleton, Supabase Auth, and 7-table PostgreSQL schema (`profiles`, `ticker_map`, `research_tasks`, `agent_results`, `source_documents`, `research_reports`, `saved_stocks`) with Row-Level Security
+- **Market Data & Validation:** `ticker_map` search (60+ NSE stocks), `yfinance` OHLCV retrieval with warm-up lookback, and duplicate/null/sanity validation
+- **Deterministic Quant Engine (`pandas` / `NumPy`):**
+  - *Technical:* `SMA-20`, `SMA-50`, `EMA-20`, `RSI-14`, `MACD (12, 26, 9)`, annualized volatility
+  - *Fundamental:* `P/E`, `P/B`, `ROE`, margins, `Debt/Equity`, `Current Ratio`, YoY revenue/earnings growth
+  - *Risk:* Peak-to-trough `Max Drawdown`, `95% Daily VaR`, Sharpe ratio proxy
+- **4 Specialized Gemini Agents + UI:** `Fundamental`, `Technical`, `News & Sentiment` (`yfinance` + Google News RSS), and `Risk` agents with interactive Plotly charts and domain-isolated follow-up chat
 
 ---
 
-# Slide 4: LangGraph Supervisor Workflow
-**State Management, Validation & Bounded Retries**
+# Slide 3: Milestone 3 Objective (Weeks 5 & 6)
+## Supervisor Orchestration, Report Synthesis & History Persistence
+
+| Aspect | Milestone 2 Baseline | Milestone 3 Upgrade |
+| :--- | :--- | :--- |
+| **Execution** | Direct 4-thread API call | **LangGraph `StateGraph`** supervisor workflow |
+| **Resilience** | Single attempt per endpoint | Output validation + **bounded retry (`MAX = 1`)** |
+| **Synthesis** | 4 separate agent tabs only | **Consolidated Report Agent** + `.md` export |
+| **Storage** | Stateless per request | Full **PostgreSQL persistence** & History APIs |
+
+---
+
+# Slide 4: LangGraph Supervisor Architecture
+## State Management, Conditional Routing & Fault Handling (`supervisor.py`)
 
 ```text
-supervisor_plan → collect_market_data → run_specialized_agents → validate_outputs
-                                                                    ├── retry_failed_agents (max 1)
-                                                                    └── generate_report → END
+START → supervisor_plan → collect_market_data → run_specialized_agents → validate_outputs
+                                                                              ├── retry_failed_agents (max 1 retry)
+                                                                              └── generate_report → END
 ```
 
-- **Shared State:** Passes OHLCV data, computed metrics, sources, and execution logs.
-- **Conditional Retry:** Retries transient agent failures at most once (`MAX_AGENT_RETRIES = 1`).
-- **No Hallucinations:** Marks empty feeds (e.g., no news) as `unavailable` instead of inventing data.
-
-**Speaker Note:**
-"Our Supervisor uses a LangGraph state machine. It plans the run, collects prices, financials, and news, runs all four agents in parallel, and validates every response. If an agent fails, it gets one bounded retry; if news is unavailable, it reports that honestly."
+- **Shared Workflow State (`ResearchWorkflowState`):** Carries market data, deterministic metrics, 4 agent outputs, `source_documents`, retry counters, and per-node timestamps (`execution_log`)
+- **Validation & Bounded Retries:** Verifies `status == "success"` and non-empty report content; routes transient agent failures through `retry_failed_agents` at most once
+- **Honest Gap Handling:** Empty news feeds stay marked `unavailable` rather than retrying or fabricating headlines
 
 ---
 
 # Slide 5: Consolidated Report Generation Agent
-**One Structured Advisory View (`report_agent.py`)**
+## Cross-Agent Synthesis & Auditability (`report_agent.py`)
 
-- **Clear Stance:** Outputs `BUY` / `HOLD` / `SELL` / `NEUTRAL` with a confidence score.
-- **Facts vs. AI:** Separates raw Python metrics from AI commentary.
-- **Conflict Detection:** Flags disagreements (e.g., bullish chart vs. negative news).
-- **Traceability:** Preserves `yfinance` / Google RSS links, timestamps, and data limitations.
-
-**Speaker Note:**
-"The Report Generation Agent merges all four agent outputs into a single structured report. It keeps factual numbers separate from AI interpretation, calls out conflicts between signals, and attaches source URLs and known limitations."
+- **Structured Output (`ConsolidatedReportOutput`):** Produces `BUY` / `HOLD` / `SELL` / `NEUTRAL` advisory stance, `confidence_score`, `conflicting_findings`, `limitations`, and formatted Markdown
+- **Required Report Sections:**
+  - *Executive Summary* & *Company / Valuation Snapshot*
+  - *Technical & Trend Signals* vs. *News & Corporate Catalysts*
+  - *Risk & Conflicting Findings* (flags disagreements across price trend, fundamentals, and news)
+  - *Limitations & Disclaimer* (lists missing financial fields and any fallback/unavailable feeds)
+- **LLM + Fallback:** Powered by `gemini-3.5-flash-lite` (`gemini-3.1-flash-lite` fallback) with deterministic heuristic synthesis when offline
 
 ---
 
-# Slide 6: Database Persistence & Auth Integration
-**PostgreSQL Audit Trail Under Row-Level Security**
+# Slide 6: PostgreSQL Persistence & Auth Integration
+## Audit Trail Under Supabase Row-Level Security
 
-| Table | What It Stores |
+| Table | Persisted Data |
 | :--- | :--- |
-| `research_tasks` | User ID, ticker, period, status, timestamps |
-| `agent_results` | Outputs & timing for all 4 agents + Supervisor |
-| `source_documents` | News & market URLs, timestamps, MD5 hashes |
-| `research_reports` | Final Markdown, stance, confidence, limitations |
+| `research_tasks` | `user_id`, ticker, `yfinance_symbol`, period, status (`running` → `completed`), timestamps |
+| `agent_results` | JSON outputs, mapped status, errors, and latency (`ms`) for 4 agents + Supervisor |
+| `source_documents` | `yfinance` & Google News RSS URLs, titles, normalized `published_at`, MD5 `content_hash` |
+| `research_reports` | Final Markdown, executive summary, stance, confidence score, limitations |
 
-- **Auth Fix:** Upgraded JWT verification to support Supabase `ES256` JWKS keys.
-- **History APIs:** Added `/api/history`, `/api/history/{id}`, and `/api/history/{id}/export`.
-
-**Speaker Note:**
-"For authenticated users, every research run is stored across four linked PostgreSQL tables protected by Row-Level Security. During live testing, we also upgraded our backend to verify Supabase's ES256 JWKS tokens so saving and fetching history work reliably."
+- **ES256 Auth Fix (`auth.py`):** Added Supabase JWKS (`ES256` / `RS256`) verification alongside `HS256`, plus automatic session refresh (`getActiveAccessToken`) on the frontend
+- **History & Export Endpoints (`history.py`):** `GET /api/history`, `GET /api/history/{task_id}`, and `GET /api/history/{task_id}/export` (`text/markdown` attachment)
 
 ---
 
-# Slide 7: Live UI, Verification & Next Steps
-**Dashboard Demo Readiness**
+# Slide 7: UI Updates, Verification & Next Steps
+## Live Dashboard Features & Milestone 3 Validation
 
-- **New Sidebar Tab:** Unified **Report** tab + one-click **Download `.md`**.
-- **History Drawer:** Revisit past stock analyses directly from the dashboard.
-- **Verified Fixes & Tests:**
-  - Fixed delisted `TATAMOTORS.NS` → `TMPV.NS` in `ticker_map` & UI chips.
-  - `33` passing `pytest` tests + live Supabase write/export check + Vite production build.
-- **Next (Milestone 4):** Watchlists (`saved_stocks`) and formal evaluation metrics.
-
-**Speaker Note:**
-"On the frontend, we added the Report tab with Markdown download and a History drawer. All 33 automated backend tests, the Vite build, and a live Supabase end-to-end check pass — including updating Tata Motors to TMPV.NS. Next up is Milestone 4 for watchlists and evaluation metrics."
+- **Dashboard UI Enhancements:**
+  - Added unified **Report** tab (`AgentChatSidebar.jsx`) with one-click **Download `.md`** alongside `Fundamental`, `Technical`, `News`, and `Risk` tabs
+  - Added **History** drawer (`DashboardPage.jsx`) to reload saved analyses from PostgreSQL
+- **Bug Fixes & Live Verification:**
+  - Fixed delisted `TATAMOTORS.NS` → `TMPV.NS` in `ticker_map` migration and UI chips
+  - `33` automated `pytest` tests passing (quant math, validation, LangGraph workflow & retries, report conflicts, `ES256` auth, DB persistence, history export)
+  - Live end-to-end check verified authenticated persistence (`persisted: true`), history retrieval, and Vite production build
+- **Next (Milestone 4 — Weeks 7–8):** Watchlists (`saved_stocks` endpoints & UI) and formal evaluation metrics (calculation accuracy, citation coverage, latency & cost benchmarks)
