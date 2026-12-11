@@ -47,20 +47,22 @@ Structure `report_markdown` using this exact bulleted Markdown format:
 
 ### Advisory Verdict & Thesis
 - **Stance:** **BUY | HOLD | SELL | NEUTRAL** (**Confidence:** XX%)
-- **Core Thesis:** 1 crisp line explaining why valuation, trend, catalysts, and risk align to this stance.
-- **Key Edge:** 1 crisp line connecting fundamental quality or valuation cushion with current market positioning.
+- **Core Thesis:** Explain clearly WHY valuation, trend, news catalysts, and risk align to justify this stance.
+- **Agent Consensus & Resolution:** Weigh how Fundamental, Technical, News, and Risk views agree or diverge, and why the final stance resolves any caution.
+- **Investor Fit & Horizon:** Who this setup suits (long-term compounder, momentum swing, or wait-and-watch) given current volatility.
 
 ### Factual Baseline vs. AI Interpretation
-- **Verified Facts:** Key observed price, `period`, valuation, profitability, and debt figures.
-- **Computed Signals:** `SMA-20/50`, `RSI-14`, `MACD`, `Max Drawdown`, and `95% VaR` readings.
-- **AI Synthesis:** Short advisory takeaway tying earnings durability, trend health, and risk together.
+- **Verified Market & Financial Facts:** Key observed price, `period`, P/E, P/B, ROE, margins, growth, and debt figures.
+- **Computed Technical & Risk Signals:** `SMA-20/50`, `EMA-20`, `RSI-14`, `MACD`, `Max Drawdown`, `95% VaR`, and `Sharpe proxy` readings.
+- **AI Synthesis:** Forward-looking interpretation connecting earnings durability, valuation cushion, and momentum sustainability.
 
 ### Cross-Agent Conflicts & Watchpoints
-- **Signal Tension:** Specific disagreement across Fundamental, Technical, News, and Risk views (max 2 bullets).
-- **Watchpoints:** Concrete price levels (`SMA-20`, `SMA-50`) or upcoming earnings/deal triggers to monitor.
+- **Signal Tension:** Specific disagreement across Fundamental, Technical, News, and Risk views (1-2 bullets).
+- **Upside Confirmation:** Price or earnings/deal triggers that strengthen conviction.
+- **Downside Invalidation:** Specific moving-average breaks (`SMA-20`, `SMA-50`) or fundamental misses that weaken the thesis.
 
 ### Key Catalysts & Supporting Sources
-- **Catalyst:** Key corporate event/sentiment + `[Headline](source_url)` (Publisher, Date) — 2-4 bullets max.
+- **Catalyst & Source:** Explain why the news/catalyst matters + concise clickable link `[Short Headline](source_url)` (Publisher, Date) (2-4 bullets max).
 
 ### Data Limitations
 - **Scope & Gaps:** Exact `period` window, missing fields, or unavailable feeds + 1-line informational advisory note.
@@ -153,7 +155,7 @@ def run_report_generation_agent(
         user_prompt,
         _ConsolidatedReportLLMShape,
         temperature=0.3,
-        max_tokens=3200,
+        max_tokens=3600,
     )
 
     if parsed is not None:
