@@ -1,6 +1,6 @@
 from pathlib import Path
 from pydantic_settings import BaseSettings
-from typing import Optional
+from typing import Optional, Set
 
 _ENV_PATH = Path(__file__).resolve().parent.parent.parent / ".env"
 
@@ -19,6 +19,15 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     groq_api_key: Optional[str] = None
     groq_model: str = "qwen/qwen3.8-27b"
+    admin_emails: str = ""
+
+    @property
+    def admin_email_set(self) -> Set[str]:
+        return {
+            email.strip().lower()
+            for email in (self.admin_emails or "").split(",")
+            if email.strip()
+        }
 
     @property
     def get_service_key(self) -> str:

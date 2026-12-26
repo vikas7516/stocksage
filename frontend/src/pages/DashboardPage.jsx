@@ -28,6 +28,10 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
 import HistoryIcon from '@mui/icons-material/History'
+import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder'
+import BookmarkIcon from '@mui/icons-material/Bookmark'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined'
 import CloseIcon from '@mui/icons-material/Close'
 import SearchIcon from '@mui/icons-material/Search'
 import GearAnimation from '../components/GearAnimation'
@@ -121,9 +125,39 @@ export default function DashboardPage() {
   const [error, setError] = useState('')
   const [mobileChatOpen, setMobileChatOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [drawerTab, setDrawerTab] = useState('history')
   const [historyItems, setHistoryItems] = useState([])
+  const [watchlistItems, setWatchlistItems] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyNote, setHistoryNote] = useState('')
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [savingWatchlist, setSavingWatchlist] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    const loadUserMeta = async () => {
+      const token = await getActiveAccessToken()
+      if (!token) return
+      try {
+        const [meRes, wlRes] = await Promise.all([
+          fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } }),
+          fetch(`${API_URL}/api/watchlist`, { headers: { Authorization: `Bearer ${token}` } }),
+        ])
+        if (active && meRes.ok) {
+          const me = await meRes.json()
+          setIsAdmin(Boolean(me.is_admin))
+        }
+        if (active && wlRes.ok) {
+          const wl = await wlRes.json()
+          setWatchlistItems(wl.items || [])
+        }
+      } catch {
+        // Ignore silent background auth metadata check
+      }
+    }
+    loadUserMeta()
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -235,29 +269,90 @@ export default function DashboardPage() {
     }
   }, [symbol, period])
 
-  const openHistoryDrawer = async () => {
+  const openHistoryDrawer = async (initialTab = 'history') => {
+    setDrawerTab(initialTab)
     setHistoryOpen(true)
     const token = await getActiveAccessToken()
     if (!token) {
       setHistoryItems([])
-      setHistoryNote('Sign in to save and revisit past research reports.')
+      setHistoryNote('Sign in to save stocks and revisit past research reports.')
       return
     }
     setHistoryLoading(true)
     setHistoryNote('')
     try {
-      const res = await fetch(`${API_URL}/api/history?limit=20`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (!res.ok) {
-        throw new Error(res.status === 401 ? 'Session expired — please sign in again.' : 'Could not load history.')
+      const [histRes, wlRes] = await Promise.all([
+        fetch(`${API_URL}/api/history?limit=20`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_URL}/api/watchlist`, { headers: { Authorization: `Bearer ${token}` } }),
+      ])
+      if (histRes.status === 401 || wlRes.status === 401) {
+        throw new Error('Session expired — please sign in again.')
       }
-      const data = await res.json()
-      setHistoryItems(data.items || [])
+      if (histRes.ok) {
+        const data = await histRes.json()
+        setHistoryItems(data.items || [])
+      }
+      if (wlRes.ok) {
+        const wlData = await wlRes.json()
+        setWatchlistItems(wlData.items || [])
+      }
     } catch (err) {
-      setHistoryNote(err.message || 'Could not load history.')
+      setHistoryNote(err.message || 'Could not load saved data.')
     } finally {
       setHistoryLoading(false)
+    }
+  }
+
+  const resolvedTicker = (researchData?.resolved?.symbol || symbol || '').trim().toUpperCase()
+  const isSavedInWatchlist = watchlistItems.some((w) => w.ticker_symbol?.toUpperCase() === resolvedTicker)
+
+  const handleToggleWatchlist = async () => {
+    const token = await getActiveAccessToken()
+    if (!token) {
+      openHistoryDrawer('watchlist')
+      return
+    }
+    setSavingWatchlist(true)
+    try {
+      if (isSavedInWatchlist) {
+        const res = await fetch(`${API_URL}/api/watchlist/${encodeURIComponent(resolvedTicker)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (res.ok) {
+          setWatchlistItems((prev) => prev.filter((w) => w.ticker_symbol?.toUpperCase() !== resolvedTicker))
+        }
+      } else {
+        const res = await fetch(`${API_URL}/api/watchlist`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            ticker_symbol: resolvedTicker,
+            company_name: researchData?.resolved?.company_name || resolvedTicker,
+          }),
+        })
+        if (res.ok) {
+          const data = await res.json()
+          if (data.item) {
+            setWatchlistItems((prev) => [data.item, ...prev.filter((w) => w.ticker_symbol?.toUpperCase() !== resolvedTicker)])
+          }
+        }
+      }
+    } finally {
+      setSavingWatchlist(false)
+    }
+  }
+
+  const handleRemoveWatchlistItem = async (e, ticker) => {
+    e.stopPropagation()
+    const token = await getActiveAccessToken()
+    if (!token) return
+    const res = await fetch(`${API_URL}/api/watchlist/${encodeURIComponent(ticker)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (res.ok) {
+      setWatchlistItems((prev) => prev.filter((w) => w.ticker_symbol !== ticker))
     }
   }
 
@@ -360,14 +455,35 @@ export default function DashboardPage() {
             </Button>
           )}
           <Button
+            variant={isSavedInWatchlist ? 'contained' : 'outlined'}
+            size="small"
+            disabled={savingWatchlist}
+            startIcon={isSavedInWatchlist ? <BookmarkIcon /> : <BookmarkBorderIcon />}
+            onClick={handleToggleWatchlist}
+            sx={!isSavedInWatchlist ? { borderColor: '#cbd5e1', color: 'text.secondary' } : undefined}
+          >
+            {isSavedInWatchlist ? 'Saved' : 'Save'}
+          </Button>
+          <Button
             variant="outlined"
             size="small"
             startIcon={<HistoryIcon />}
-            onClick={openHistoryDrawer}
+            onClick={() => openHistoryDrawer('history')}
             sx={{ borderColor: '#cbd5e1', color: 'text.secondary' }}
           >
             History
           </Button>
+          {isAdmin && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<AdminPanelSettingsOutlinedIcon />}
+              onClick={() => navigate('/admin')}
+              sx={{ borderColor: '#cbd5e1', color: 'text.secondary' }}
+            >
+              Admin
+            </Button>
+          )}
           <Button
             variant="outlined"
             size="small"
@@ -662,22 +778,29 @@ export default function DashboardPage() {
         )}
       </Box>
 
-      {/* Persisted Research History Drawer */}
+      {/* Persisted Research History & Watchlist Drawer */}
       <Drawer
         anchor="left"
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
-        PaperProps={{ sx: { width: '90vw', maxWidth: 380, p: 2.5 } }}
+        PaperProps={{ sx: { width: '90vw', maxWidth: 390, p: 2.5 } }}
       >
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
           <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '1.05rem' }}>
-            Saved Research History
+            Workspace Library
           </Typography>
           <IconButton size="small" onClick={() => setHistoryOpen(false)}>
             <CloseIcon fontSize="small" />
           </IconButton>
         </Stack>
-        <Divider sx={{ mb: 2 }} />
+        <Tabs
+          value={drawerTab}
+          onChange={(_, v) => setDrawerTab(v)}
+          sx={{ mb: 2, borderBottom: '1px solid #e2e8f0', minHeight: 38 }}
+        >
+          <Tab value="history" label={`History (${historyItems.length})`} sx={{ textTransform: 'none', fontWeight: 600, minHeight: 38 }} />
+          <Tab value="watchlist" label={`Watchlist (${watchlistItems.length})`} sx={{ textTransform: 'none', fontWeight: 600, minHeight: 38 }} />
+        </Tabs>
 
         {historyLoading ? (
           <Box sx={{ py: 6, textAlign: 'center' }}>
@@ -692,6 +815,46 @@ export default function DashboardPage() {
               Sign in
             </Button>
           </Box>
+        ) : drawerTab === 'watchlist' ? (
+          watchlistItems.length === 0 ? (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              No saved stocks yet. Click Save in the top bar to bookmark an NSE stock.
+            </Typography>
+          ) : (
+            <Stack spacing={1.25}>
+              {watchlistItems.map((item) => (
+                <Box
+                  key={item.id || item.ticker_symbol}
+                  onClick={() => {
+                    handleSwitchSymbol(item.ticker_symbol)
+                    setHistoryOpen(false)
+                  }}
+                  sx={{
+                    p: 1.5,
+                    borderRadius: '10px',
+                    border: '1px solid #e2e8f0',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    '&:hover': { borderColor: '#1a56db', bgcolor: '#f8fafc' },
+                  }}
+                >
+                  <Box>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      {item.ticker_symbol}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                      {item.company_name || item.ticker_symbol}
+                    </Typography>
+                  </Box>
+                  <IconButton size="small" onClick={(e) => handleRemoveWatchlistItem(e, item.ticker_symbol)}>
+                    <DeleteOutlineIcon fontSize="small" />
+                  </IconButton>
+                </Box>
+              ))}
+            </Stack>
+          )
         ) : historyItems.length === 0 ? (
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             No saved research runs yet. Run any stock analysis while signed in to record history.

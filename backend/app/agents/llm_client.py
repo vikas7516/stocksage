@@ -3,6 +3,7 @@
 import json
 import random
 import re
+import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar
 import httpx
@@ -14,6 +15,33 @@ T = TypeVar("T", bound=BaseModel)
 
 _GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 _FALLBACK_MODELS = ["gemini-3.1-flash-lite"]
+_THREAD_USAGE = threading.local()
+
+
+def get_last_llm_usage() -> Dict[str, Any]:
+    """Returns token usage metadata captured for the most recent LLM call on this thread."""
+    return getattr(_THREAD_USAGE, "last", None) or {
+        "model": None,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "thought_tokens": 0,
+        "total_tokens": 0,
+    }
+
+
+def _record_usage(resp_json: Dict[str, Any], model_id: str) -> None:
+    meta = resp_json.get("usageMetadata") or {}
+    in_tok = int(meta.get("promptTokenCount") or 0)
+    out_tok = int(meta.get("candidatesTokenCount") or 0)
+    thought_tok = int(meta.get("thoughtsTokenCount") or 0)
+    total_tok = int(meta.get("totalTokenCount") or (in_tok + out_tok + thought_tok))
+    _THREAD_USAGE.last = {
+        "model": model_id,
+        "input_tokens": in_tok,
+        "output_tokens": out_tok,
+        "thought_tokens": thought_tok,
+        "total_tokens": total_tok,
+    }
 
 
 def _strip_fences(raw: str) -> str:
@@ -66,6 +94,7 @@ def call_llm_structured(
     and automatic fallback to secondary Gemini models if demand spikes persist.
     """
     start = time.perf_counter()
+    _THREAD_USAGE.last = None
     if not settings.gemini_api_key:
         return None, "GEMINI_API_KEY is not configured.", 0
 
@@ -89,7 +118,9 @@ def call_llm_structured(
                         json=payload,
                     )
                     if resp.status_code == 200:
-                        raw_text = _extract_answer_text(resp.json())
+                        resp_json = resp.json()
+                        _record_usage(resp_json, model_id)
+                        raw_text = _extract_answer_text(resp_json)
                         parsed = json.loads(_strip_fences(raw_text or "{}"))
                         validated = schema_cls.model_validate(parsed)
                         elapsed_ms = int((time.perf_counter() - start) * 1000)
@@ -124,6 +155,7 @@ def call_llm_chat(
 ) -> Tuple[str, Optional[str], int]:
     """Calls Gemini API for grounded follow-up chat with retry & model fallback."""
     start = time.perf_counter()
+    _THREAD_USAGE.last = None
     if not settings.gemini_api_key:
         return (
             "Live chat is unavailable right now because the backend API key is not configured.",

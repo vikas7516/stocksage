@@ -17,12 +17,13 @@ import {
 } from '@mui/material'
 import SendIcon from '@mui/icons-material/Send'
 import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined'
-import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
+import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined'
 import ShowChartIcon from '@mui/icons-material/ShowChart'
 import NewspaperIcon from '@mui/icons-material/Newspaper'
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
 import { API_URL } from '../lib/api'
+import { exportComprehensiveStockPdf } from '../lib/pdfExport'
 
 const AGENT_CONFIG = {
   report: {
@@ -232,36 +233,17 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
     }
   }
 
+  const [exportingPdf, setExportingPdf] = useState(false)
   const markdownContent = currentData?.report_markdown || currentData?.executive_summary || currentData?.summary || ''
 
-  const handleDownloadReport = () => {
-    if (!researchData?.report?.report_markdown) return
-    const ticker = (researchData?.resolved?.symbol || symbol || 'STOCK').toUpperCase()
-    const sources = researchData?.source_documents || []
-    const lines = [
-      `# StockSage Research Report — ${ticker} (${(researchData?.period || '3mo').toUpperCase()})`,
-      `_Stance: ${researchData.report.recommendation || 'NEUTRAL'} | Confidence: ${Math.round((researchData.report.confidence_score || 0.5) * 100)}%_`,
-      '',
-      researchData.report.report_markdown,
-    ]
-    if (sources.length > 0) {
-      lines.push('', '### Grounding Sources')
-      sources.forEach((s) => {
-        const ts = s.published_at || s.retrieved_at || ''
-        if (s.source_url) {
-          lines.push(`- [${s.title || s.source_type}](${s.source_url}) (${ts})`)
-        } else {
-          lines.push(`- ${s.title || s.source_type} (${ts})`)
-        }
-      })
+  const handleDownloadReport = async () => {
+    if (!researchData?.report && !researchData?.agents) return
+    setExportingPdf(true)
+    try {
+      await exportComprehensiveStockPdf(researchData, symbol)
+    } finally {
+      setExportingPdf(false)
     }
-    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `StockSage_${ticker}_Report.md`
-    a.click()
-    URL.revokeObjectURL(url)
   }
 
   return (
@@ -325,11 +307,12 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
                 <Button
                   size="small"
                   variant="outlined"
-                  startIcon={<DownloadOutlinedIcon sx={{ fontSize: 15 }} />}
+                  disabled={exportingPdf}
+                  startIcon={<PictureAsPdfOutlinedIcon sx={{ fontSize: 15 }} />}
                   onClick={handleDownloadReport}
                   sx={{ fontSize: '0.75rem', py: 0.35, borderColor: '#cbd5e1', color: 'text.secondary' }}
                 >
-                  Download .md
+                  {exportingPdf ? 'Building PDF...' : 'Download Full PDF'}
                 </Button>
               </Box>
             )}

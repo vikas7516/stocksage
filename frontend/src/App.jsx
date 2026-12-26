@@ -4,6 +4,7 @@ import LandingPage from './pages/LandingPage'
 import SearchPage from './pages/SearchPage'
 import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
+import AdminPage from './pages/AdminPage'
 
 const theme = createTheme({
   palette: {
@@ -65,6 +66,7 @@ function App() {
         <Route path="/search" element={<SearchPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/admin" element={<AdminPage />} />
       </Routes>
     </ThemeProvider>
   )

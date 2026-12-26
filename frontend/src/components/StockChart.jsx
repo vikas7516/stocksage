@@ -303,7 +303,7 @@ export default function StockChart({ chartData = [], symbol = 'INFY.NS', period 
       </Stack>
 
       {chartData.length ? (
-        <Box ref={plotRef} sx={{ width: '100%', minHeight: 440 }} />
+        <Box id="stocksage-price-chart" ref={plotRef} sx={{ width: '100%', minHeight: 440 }} />
       ) : (
         <Box sx={{ py: 8, textAlign: 'center', color: 'text.secondary' }}>
           <Typography variant="body2">No chart data available for {symbol}.</Typography>

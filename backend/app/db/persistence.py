@@ -318,3 +318,102 @@ def get_user_task_detail(task_id: str, user_id: str, raw_token: Optional[str]) -
     except Exception as exc:
         logger.warning("History detail error: %s", exc)
         return None
+
+
+def list_saved_stocks(user_id: str, raw_token: Optional[str]) -> List[Dict[str, Any]]:
+    """Lists the authenticated user's saved watchlist tickers."""
+    base_url = _rest_base_url()
+    if not base_url or not user_id:
+        return []
+    try:
+        with httpx.Client(timeout=8.0) as client:
+            res = client.get(
+                f"{base_url}/saved_stocks",
+                headers=_headers(raw_token),
+                params={
+                    "select": "id,ticker_symbol,company_name,created_at",
+                    "user_id": f"eq.{user_id}",
+                    "order": "created_at.desc",
+                },
+            )
+            if res.status_code != 200:
+                logger.warning("Failed to list saved_stocks: %s %s", res.status_code, res.text[:200])
+                return []
+            return res.json()
+    except Exception as exc:
+        logger.warning("Watchlist fetch error: %s", exc)
+        return []
+
+
+def add_saved_stock(
+    user_id: str,
+    raw_token: Optional[str],
+    ticker_symbol: str,
+    company_name: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Saves a stock ticker to the authenticated user's watchlist (idempotent on duplicate)."""
+    base_url = _rest_base_url()
+    if not base_url or not user_id:
+        return None
+    clean_sym = ticker_symbol.strip().upper()
+    try:
+        with httpx.Client(timeout=8.0) as client:
+            res = client.post(
+                f"{base_url}/saved_stocks?on_conflict=user_id,ticker_symbol",
+                headers=_headers(raw_token, prefer="resolution=merge-duplicates,return=representation"),
+                json={
+                    "user_id": user_id,
+                    "ticker_symbol": clean_sym,
+                    "company_name": company_name or clean_sym,
+                },
+            )
+            if res.status_code not in (200, 201):
+                logger.warning("Failed to save stock: %s %s", res.status_code, res.text[:200])
+                return None
+            rows = res.json()
+            return rows[0] if rows else {"ticker_symbol": clean_sym, "company_name": company_name or clean_sym}
+    except Exception as exc:
+        logger.warning("Watchlist add error: %s", exc)
+        return None
+
+
+def remove_saved_stock(user_id: str, raw_token: Optional[str], ticker_symbol: str) -> bool:
+    """Removes a ticker from the authenticated user's watchlist."""
+    base_url = _rest_base_url()
+    if not base_url or not user_id:
+        return False
+    clean_sym = ticker_symbol.strip().upper()
+    try:
+        with httpx.Client(timeout=8.0) as client:
+            res = client.delete(
+                f"{base_url}/saved_stocks",
+                headers=_headers(raw_token, prefer="return=minimal"),
+                params={"user_id": f"eq.{user_id}", "ticker_symbol": f"eq.{clean_sym}"},
+            )
+            return res.status_code in (200, 204)
+    except Exception as exc:
+        logger.warning("Watchlist delete error: %s", exc)
+        return False
+
+
+def fetch_admin_task_snapshot(raw_token: Optional[str] = None, limit: int = 25) -> List[Dict[str, Any]]:
+    """Fetches recent research tasks for admin audit views (bounded by configured key/token RLS)."""
+    base_url = _rest_base_url()
+    if not base_url:
+        return []
+    try:
+        with httpx.Client(timeout=8.0) as client:
+            res = client.get(
+                f"{base_url}/research_tasks",
+                headers=_headers(raw_token),
+                params={
+                    "select": "id,user_id,ticker_symbol,requested_period,status,created_at,completed_at",
+                    "order": "created_at.desc",
+                    "limit": str(limit),
+                },
+            )
+            if res.status_code == 200:
+                return res.json()
+    except Exception as exc:
+        logger.debug("Admin task snapshot skipped: %s", exc)
+    return []

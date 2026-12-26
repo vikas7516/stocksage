@@ -10,6 +10,7 @@ import yfinance as yf
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.fundamental_agent import run_fundamental_agent
+from app.agents.llm_client import get_last_llm_usage
 from app.agents.news_agent import run_news_agent
 from app.agents.report_agent import run_report_generation_agent
 from app.agents.risk_agent import run_risk_agent
@@ -21,6 +22,7 @@ from app.services.market_cache import get_cached_bundle, set_cached_bundle
 from app.services.news_service import fetch_stock_news
 from app.services.risk_analysis import assess_risk_metrics
 from app.services.technical_analysis import analyze_technical_indicators
+from app.services.telemetry import record_workflow_run
 
 MAX_AGENT_RETRIES = 1
 
@@ -50,6 +52,7 @@ class ResearchWorkflowState(TypedDict, total=False):
     agents_to_retry: List[str]
     failed_agents: List[str]
     execution_log: List[Dict[str, Any]]
+    token_usage: Dict[str, int]
     report: Dict[str, Any]
 
 
@@ -200,25 +203,55 @@ def _risk_contexts(state: ResearchWorkflowState):
     )
 
 
+def _run_with_usage(fn, *args):
+    res = fn(*args)
+    return res, get_last_llm_usage()
+
+
+def _merge_usage(base: Optional[Dict[str, int]], delta: Optional[Dict[str, Any]]) -> Dict[str, int]:
+    merged = {
+        "input_tokens": int((base or {}).get("input_tokens") or 0),
+        "output_tokens": int((base or {}).get("output_tokens") or 0),
+        "thought_tokens": int((base or {}).get("thought_tokens") or 0),
+        "total_tokens": int((base or {}).get("total_tokens") or 0),
+    }
+    if delta:
+        merged["input_tokens"] += int(delta.get("input_tokens") or 0)
+        merged["output_tokens"] += int(delta.get("output_tokens") or 0)
+        merged["thought_tokens"] += int(delta.get("thought_tokens") or 0)
+        merged["total_tokens"] += int(delta.get("total_tokens") or 0)
+    return merged
+
+
 def run_specialized_agents_node(state: ResearchWorkflowState) -> Dict[str, Any]:
     yf_symbol = state["yf_symbol"]
     r_fund, r_tech, r_news = _risk_contexts(state)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        f_fund = pool.submit(run_fundamental_agent, state["fundamentals"])
-        f_tech = pool.submit(run_technical_agent, state["technical"])
-        f_news = pool.submit(run_news_agent, yf_symbol, state["news"])
-        f_risk = pool.submit(run_risk_agent, state["risk"], r_fund, r_tech, r_news)
+        f_fund = pool.submit(_run_with_usage, run_fundamental_agent, state["fundamentals"])
+        f_tech = pool.submit(_run_with_usage, run_technical_agent, state["technical"])
+        f_news = pool.submit(_run_with_usage, run_news_agent, yf_symbol, state["news"])
+        f_risk = pool.submit(_run_with_usage, run_risk_agent, state["risk"], r_fund, r_tech, r_news)
+
+        fund_res, u_fund = f_fund.result()
+        tech_res, u_tech = f_tech.result()
+        news_res, u_news = f_news.result()
+        risk_res, u_risk = f_risk.result()
 
         outputs = {
-            "fundamental": f_fund.result().model_dump(),
-            "technical": f_tech.result().model_dump(),
-            "news": f_news.result().model_dump(),
-            "risk": f_risk.result().model_dump(),
+            "fundamental": fund_res.model_dump(),
+            "technical": tech_res.model_dump(),
+            "news": news_res.model_dump(),
+            "risk": risk_res.model_dump(),
         }
+
+    usage = state.get("token_usage")
+    for u in (u_fund, u_tech, u_news, u_risk):
+        usage = _merge_usage(usage, u)
 
     return {
         "agent_outputs": outputs,
+        "token_usage": usage,
         "execution_log": _log_step(
             state,
             "run_specialized_agents",
@@ -307,8 +340,10 @@ def generate_report_node(state: ResearchWorkflowState) -> Dict[str, Any]:
         source_documents=state.get("source_documents") or [],
     ).model_dump()
 
+    usage = _merge_usage(state.get("token_usage"), get_last_llm_usage())
     return {
         "report": report,
+        "token_usage": usage,
         "execution_log": _log_step(
             state,
             "generate_report",
@@ -356,4 +391,14 @@ def execute_research_workflow(symbol_query: str, period: str = "3mo") -> Researc
     })
     total_ms = int((time.perf_counter() - t0) * 1000)
     final_state["total_execution_ms"] = total_ms
+    record_workflow_run(
+        symbol=(final_state.get("resolved") or {}).get("symbol") or symbol_query.upper(),
+        period=period,
+        total_ms=total_ms,
+        agent_outputs=final_state.get("agent_outputs") or {},
+        report=final_state.get("report") or {},
+        retries=final_state.get("retries") or {},
+        source_count=len(final_state.get("source_documents") or []),
+        token_usage=final_state.get("token_usage") or {},
+    )
     return final_state

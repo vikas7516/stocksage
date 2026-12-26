@@ -116,7 +116,35 @@ def optional_jwt(
         return None
 
 
+def is_admin_user(user: Optional[Dict[str, Any]]) -> bool:
+    """Checks whether the authenticated JWT carries admin role or matches ADMIN_EMAILS."""
+    if not user:
+        return False
+    app_meta = user.get("app_metadata") or {}
+    user_meta = user.get("user_metadata") or {}
+    if app_meta.get("role") == "admin" or user_meta.get("role") == "admin":
+        return True
+    if user.get("role") == "service_role":
+        return True
+    email = (user.get("email") or "").strip().lower()
+    return bool(email and email in settings.admin_email_set)
+
+
+def verify_admin(user: Dict[str, Any] = Depends(verify_jwt)) -> Dict[str, Any]:
+    """FastAPI dependency enforcing admin privileges on operational/eval endpoints."""
+    if not is_admin_user(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin privileges required for this endpoint.",
+        )
+    return user
+
+
 @router.get("/me")
 def get_current_user(user=Depends(verify_jwt)):
-    """Returns the current user's info from JWT payload."""
-    return {"user_id": user.get("sub"), "email": user.get("email")}
+    """Returns the current user's info and admin flag from JWT payload."""
+    return {
+        "user_id": user.get("sub"),
+        "email": user.get("email"),
+        "is_admin": is_admin_user(user),
+    }
