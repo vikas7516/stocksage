@@ -46,7 +46,7 @@ flowchart LR
   - Executive KPI snapshot & embedded interactive price/indicator chart image
   - All **5 Reports** (Consolidated Advisor + Fundamental + Technical + News + Risk)
   - Full raw fundamental, technical, risk, historical financials, and cited news tables
-- **Admin & Telemetry Route (`/api/admin/overview` + `/admin`):** Role-gated console (`ADMIN_EMAILS` / `app_metadata.role`) tracking response times, completion rates, token usage, and estimated cost per report
+- **Admin & Telemetry Route (`/api/admin/login`, `/api/admin/overview`, `/admin`):** Password-protected console verified against a bcrypt hash stored in PostgreSQL (`admin_settings` + `verify_admin_password`), tracking response times, completion rates, token usage, and cost per report
 
 ---
 

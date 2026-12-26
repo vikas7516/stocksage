@@ -117,7 +117,7 @@ export default function DashboardPage() {
 
   const [symbol, setSymbol] = useState(initialSymbol)
   const [tickerInput, setTickerInput] = useState(initialSymbol)
-  const [period, setPeriod] = useState('3mo')
+  const [period, setPeriod] = useState(() => localStorage.getItem('stocksage_pref_period') || '3mo')
   const [dataTab, setDataTab] = useState('metrics')
   const [researchData, setResearchData] = useState(null)
   const [snapshotLoading, setSnapshotLoading] = useState(true)
@@ -130,32 +130,30 @@ export default function DashboardPage() {
   const [watchlistItems, setWatchlistItems] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyNote, setHistoryNote] = useState('')
-  const [isAdmin, setIsAdmin] = useState(false)
   const [savingWatchlist, setSavingWatchlist] = useState(false)
 
   useEffect(() => {
+    localStorage.setItem('stocksage_pref_period', period)
+  }, [period])
+
+  useEffect(() => {
     let active = true
-    const loadUserMeta = async () => {
+    const loadWatchlist = async () => {
       const token = await getActiveAccessToken()
       if (!token) return
       try {
-        const [meRes, wlRes] = await Promise.all([
-          fetch(`${API_URL}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } }),
-          fetch(`${API_URL}/api/watchlist`, { headers: { Authorization: `Bearer ${token}` } }),
-        ])
-        if (active && meRes.ok) {
-          const me = await meRes.json()
-          setIsAdmin(Boolean(me.is_admin))
-        }
+        const wlRes = await fetch(`${API_URL}/api/watchlist`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
         if (active && wlRes.ok) {
           const wl = await wlRes.json()
           setWatchlistItems(wl.items || [])
         }
       } catch {
-        // Ignore silent background auth metadata check
+        // Ignore silent background fetch
       }
     }
-    loadUserMeta()
+    loadWatchlist()
     return () => { active = false }
   }, [])
 
@@ -473,17 +471,15 @@ export default function DashboardPage() {
           >
             History
           </Button>
-          {isAdmin && (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<AdminPanelSettingsOutlinedIcon />}
-              onClick={() => navigate('/admin')}
-              sx={{ borderColor: '#cbd5e1', color: 'text.secondary' }}
-            >
-              Admin
-            </Button>
-          )}
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<AdminPanelSettingsOutlinedIcon />}
+            onClick={() => navigate('/admin')}
+            sx={{ borderColor: '#cbd5e1', color: 'text.secondary' }}
+          >
+            Admin
+          </Button>
           <Button
             variant="outlined"
             size="small"

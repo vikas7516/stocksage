@@ -15,36 +15,47 @@ import {
   TableCell,
   TableHead,
   TableRow,
+  TextField,
   Typography,
 } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import { useNavigate } from 'react-router-dom'
 import { API_URL } from '../lib/api'
-import { getActiveAccessToken } from '../lib/supabaseClient'
+
+const ADMIN_TOKEN_KEY = 'stocksage_admin_token'
 
 export default function AdminPage() {
   const navigate = useNavigate()
+  const [adminToken, setAdminToken] = useState(() => sessionStorage.getItem(ADMIN_TOKEN_KEY) || '')
+  const [password, setPassword] = useState('')
+  const [unlocking, setUnlocking] = useState(false)
   const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(Boolean(sessionStorage.getItem(ADMIN_TOKEN_KEY)))
   const [error, setError] = useState('')
 
-  const loadOverview = async () => {
+  const loadOverview = async (tokenOverride) => {
+    const token = tokenOverride ?? adminToken
+    if (!token) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError('')
     try {
-      const token = await getActiveAccessToken()
-      if (!token) {
-        setError('Please sign in with an admin account to view operational evaluation metrics.')
-        setLoading(false)
-        return
-      }
       const res = await fetch(`${API_URL}/api/admin/overview`, {
         headers: { Authorization: `Bearer ${token}` },
       })
+      if (res.status === 401) {
+        sessionStorage.removeItem(ADMIN_TOKEN_KEY)
+        setAdminToken('')
+        setData(null)
+        throw new Error('Admin session expired — enter password to unlock.')
+      }
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
-        throw new Error(body.detail || `Access denied (${res.status})`)
+        throw new Error(body.detail || `Failed (${res.status})`)
       }
       setData(await res.json())
     } catch (err) {
@@ -55,8 +66,43 @@ export default function AdminPage() {
   }
 
   useEffect(() => {
-    loadOverview()
-  }, [])
+    if (adminToken) {
+      loadOverview(adminToken)
+    }
+  }, [adminToken])
+
+  const handleUnlock = async (e) => {
+    e.preventDefault()
+    if (!password) return
+    setUnlocking(true)
+    setError('')
+    try {
+      const res = await fetch(`${API_URL}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body.detail || 'Incorrect admin password.')
+      }
+      const json = await res.json()
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, json.admin_token)
+      setAdminToken(json.admin_token)
+      setPassword('')
+    } catch (err) {
+      setError(err.message || 'Unlock failed.')
+    } finally {
+      setUnlocking(false)
+    }
+  }
+
+  const handleLock = () => {
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY)
+    setAdminToken('')
+    setData(null)
+    setError('')
+  }
 
   const tel = data?.telemetry || {}
   const recentRuns = tel.recent_runs || []
@@ -75,16 +121,62 @@ export default function AdminPage() {
             </Typography>
           </Box>
           <Stack direction="row" spacing={1}>
-            <Button variant="outlined" startIcon={<RefreshIcon />} onClick={loadOverview} disabled={loading}>
-              Refresh
-            </Button>
+            {adminToken && (
+              <>
+                <Button variant="outlined" startIcon={<RefreshIcon />} onClick={() => loadOverview()} disabled={loading}>
+                  Refresh
+                </Button>
+                <Button variant="outlined" color="warning" onClick={handleLock}>
+                  Lock
+                </Button>
+              </>
+            )}
             <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate('/dashboard')}>
               Dashboard
             </Button>
           </Stack>
         </Stack>
 
-        {loading ? (
+        {!adminToken ? (
+          <Card variant="outlined" sx={{ maxWidth: 420, mx: 'auto', mt: 6, borderRadius: '14px' }}>
+            <CardContent sx={{ p: 3.5 }}>
+              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
+                <LockOutlinedIcon color="primary" />
+                <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                  Admin Access
+                </Typography>
+              </Stack>
+              <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2.5 }}>
+                Enter the admin password stored in Supabase to view evaluation metrics and task logs.
+              </Typography>
+              {error && (
+                <Alert severity="error" sx={{ mb: 2, borderRadius: '8px' }}>
+                  {error}
+                </Alert>
+              )}
+              <form onSubmit={handleUnlock}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  type="password"
+                  label="Admin Password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  sx={{ mb: 2 }}
+                  autoFocus
+                />
+                <Button
+                  type="submit"
+                  fullWidth
+                  variant="contained"
+                  disabled={unlocking || !password}
+                >
+                  {unlocking ? 'Verifying...' : 'Unlock Console'}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        ) : loading ? (
           <Box sx={{ py: 8, textAlign: 'center' }}>
             <CircularProgress />
           </Box>
