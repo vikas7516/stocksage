@@ -34,7 +34,7 @@ export default function LandingPage() {
   return (
     <Box sx={{ backgroundColor: 'background.default', minHeight: '100vh' }}>
 
-      {/* ── Nav ── */}
+      {/* Navbar */}
       <Box
         component="nav"
         sx={{
@@ -61,7 +61,7 @@ export default function LandingPage() {
         </Button>
       </Box>
 
-      {/* ── Hero ── */}
+      {/* Hero */}
       <Container maxWidth="md" sx={{ pt: { xs: 8, md: 12 }, pb: 10, textAlign: 'center' }}>
         <Chip
           label="NSE · Multi-Agent · Advisory"
@@ -137,10 +137,9 @@ export default function LandingPage() {
         </Typography>
       </Container>
 
-      {/* ── Divider line ── */}
       <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }} />
 
-      {/* ── Features ── */}
+      {/* Features */}
       <Container maxWidth="lg" sx={{ py: { xs: 7, md: 10 } }}>
         <Typography
           variant="h3"
@@ -187,7 +186,7 @@ export default function LandingPage() {
         </Grid>
       </Container>
 
-      {/* ── CTA Banner ── */}
+      {/* Call to action */}
       <Box
         sx={{
           background: 'linear-gradient(135deg, #1a56db 0%, #7c3aed 100%)',
@@ -226,7 +225,7 @@ export default function LandingPage() {
         </Container>
       </Box>
 
-      {/* ── Footer ── */}
+      {/* Footer */}
       <Box
         component="footer"
         sx={{

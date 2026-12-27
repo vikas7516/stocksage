@@ -108,7 +108,7 @@ def call_llm_structured(
                 "generationConfig": _generation_config_for(model_id, temperature, max_tokens, json_mode=True),
             }
 
-            # Up to 4 attempts on primary Gemini 3.1 Flash Lite with exponential jittered backoff on 503/429
+            # Retry transient 429/503 responses with backoff before trying the fallback model
             attempts = 4 if model_idx == 0 else 2
             for attempt in range(attempts):
                 try:

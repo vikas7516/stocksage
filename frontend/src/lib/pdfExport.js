@@ -228,7 +228,7 @@ export async function exportComprehensiveStockPdf(researchData, fallbackSymbol =
     checkPage
   )
 
-  // Presentable Quantitative Statistics Tables
+  // Quantitative statistics tables
   drawSectionHeader(doc, 'Quantitative Financial, Technical & Risk Statistics', state, checkPage)
   autoTable(doc, {
     startY: state.y - 2,
@@ -296,7 +296,7 @@ export async function exportComprehensiveStockPdf(researchData, fallbackSymbol =
     checkPage
   )
 
-  // News & Grounding Sources Table with Clean Clickable Hyperlinks
+  // Grounding news table with clickable links
   if (newsList.length > 0) {
     const slicedNews = newsList.slice(0, 12)
     drawSectionHeader(doc, 'Grounding News & Supporting Sources', state, checkPage)

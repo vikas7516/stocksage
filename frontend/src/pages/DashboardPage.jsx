@@ -492,11 +492,9 @@ export default function DashboardPage() {
         </Stack>
       </Box>
 
-      {/* Main Split Workspace */}
+      {/* Left pane: stock overview, chart, and data tabs */}
       <Box sx={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-        {/* LEFT PANE: Clean Financial Overview, Chart & Tabbed Data Explorer */}
         <Box sx={{ flex: 1, overflowY: 'auto', px: { xs: 2, md: 3.5 }, py: 3 }}>
-          {/* Company Header */}
           <Box
             sx={{
               mb: 2.5,
@@ -559,7 +557,7 @@ export default function DashboardPage() {
             </Box>
           ) : researchData ? (
             <>
-              {/* Compact 4-Metric KPI Strip */}
+              {/* Key metrics summary */}
               <Grid container spacing={1.5} sx={{ mb: 2.5 }}>
                 <Grid item xs={6} sm={3}>
                   <KpiTile
@@ -613,7 +611,7 @@ export default function DashboardPage() {
                 </Typography>
               </Box>
 
-              {/* Clean Tabbed Data Explorer (Decluttered — 1 section visible at a time) */}
+              {/* Ratios, financial history, and news tabs */}
               <Box
                 sx={{
                   bgcolor: '#ffffff',
@@ -749,7 +747,7 @@ export default function DashboardPage() {
           ) : null}
         </Box>
 
-        {/* RIGHT SIDEBAR: Wider Focused Single-Agent Panel */}
+        {/* Right sidebar: agent reports and follow-up Q&A */}
         {isDesktop ? (
           <Box
             sx={{
@@ -774,7 +772,7 @@ export default function DashboardPage() {
         )}
       </Box>
 
-      {/* Persisted Research History & Watchlist Drawer */}
+      {/* Saved history and watchlist drawer */}
       <Drawer
         anchor="left"
         open={historyOpen}

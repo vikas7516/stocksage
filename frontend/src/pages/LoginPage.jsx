@@ -54,7 +54,7 @@ export default function LoginPage() {
       }
 
       if (isSignUp) {
-        // Real Supabase User Registration
+        // Sign up via Supabase Auth
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
@@ -79,7 +79,7 @@ export default function LoginPage() {
           }
         }
       } else {
-        // Real Supabase User Login
+        // Sign in via Supabase Auth
         const { data, error } = await supabase.auth.signInWithPassword({
           email,
           password,
@@ -117,7 +117,6 @@ export default function LoginPage() {
         position: 'relative',
       }}
     >
-      {/* Toast Notification (Snackbar) */}
       <Snackbar
         open={snackbarOpen}
         autoHideDuration={4000}
@@ -140,7 +139,6 @@ export default function LoginPage() {
         </Alert>
       </Snackbar>
 
-      {/* Top back button */}
       <Box
         sx={{
           position: 'absolute',
@@ -173,7 +171,6 @@ export default function LoginPage() {
         }}
       >
         <CardContent sx={{ p: { xs: 3.5, sm: 4.5 } }}>
-          {/* Header */}
           <Box sx={{ mb: 3.5, textAlign: 'center' }}>
             <Typography
               variant="h3"
@@ -195,14 +192,12 @@ export default function LoginPage() {
             </Typography>
           </Box>
 
-          {/* Inline Error Alert */}
           {errorMessage && (
             <Alert severity="error" sx={{ mb: 2.5, borderRadius: '8px' }} onClose={() => setErrorMessage('')}>
               {errorMessage}
             </Alert>
           )}
 
-          {/* Inline Success Alert */}
           {successNotification && (
             <Alert severity="success" sx={{ mb: 2.5, borderRadius: '8px' }}>
               {successNotification}
@@ -290,7 +285,6 @@ export default function LoginPage() {
         </CardContent>
       </Card>
 
-      {/* Security footnote */}
       <Typography variant="caption" sx={{ mt: 3, color: '#94a3b8' }}>
         Protected by Supabase Auth with standard JWT encryption.
       </Typography>

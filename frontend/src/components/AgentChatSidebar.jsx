@@ -255,7 +255,7 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
         backgroundColor: '#ffffff',
       }}
     >
-      {/* Clean 5-Tab Bar */}
+      {/* Report & agent tabs */}
       <Box sx={{ px: 1.5, pt: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
         <Tabs
           value={activeAgent}
@@ -287,7 +287,7 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
         </Tabs>
       </Box>
 
-      {/* Pure Parsed Markdown Body + Chat */}
+      {/* Markdown report and chat thread */}
       <Box sx={{ flex: 1, overflowY: 'auto', px: 3, py: 2.5 }}>
         {loading ? (
           <Box sx={{ py: 10, textAlign: 'center' }}>
@@ -376,7 +376,7 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
 
       <Divider />
 
-      {/* Bottom Follow-up Input */}
+      {/* Follow-up question input */}
       <Box sx={{ p: 2, backgroundColor: '#f8fafc' }}>
         <Stack direction="row" spacing={0.8} sx={{ mb: 1.2, overflowX: 'auto', pb: 0.2 }}>
           {cfg.prompts.map((qp) => (
