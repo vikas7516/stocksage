@@ -606,7 +606,7 @@ export default function AdminPage() {
                             <StatCard label="Completeness" value={tel.total_runs ? `${tel.avg_report_completeness_pct}%` : '-'} />
                           </Grid>
                           <Grid item xs={6} sm={4} md={2}>
-                            <StatCard label="Cost / Report" value={tel.total_runs ? `$${tel.avg_cost_usd}` : '-'} />
+                            <StatCard label="Est. Cost / Report" value={tel.total_runs ? `$${tel.avg_cost_usd}` : '-'} />
                           </Grid>
                         </Grid>
                       </Box>

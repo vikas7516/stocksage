@@ -1,53 +1,49 @@
-# Slide 1: StockSage — Final Milestone
-## AI-Assisted Stock Research Platform
+# Slide 1: Final Milestone Objectives
+## Dashboard, Evaluation, and Deployment (Weeks 7 & 8)
 
-- **What It Is:** A web platform that researches Indian NSE-listed stocks using specialized AI agents and creates a single research report.
-- **Final Milestone Goal:** Complete the research dashboard, add saved stocks, history, and PDF export, verify accuracy and speed, and deploy the site online.
-- **Live Website:** https://stocksage-frontend-0wht.onrender.com/
-
----
-
-# Slide 2: Research Dashboard
-## Complete Stock View in One Workspace
-
-- **Stock Search:** Users search NSE companies by name or symbol and see a quick 3-month overview before opening the full dashboard.
-- **Charts & Financial Data:** Displays interactive price charts with trend indicators, company ratios, past revenue and profit records, risk metrics, and dated news links.
-- **Agent Reports & Q&A:** Shows the combined final report alongside separate Fundamental, Technical, News, and Risk tabs, with a chat box for follow-up questions.
+- Build the React research dashboard and integrate stock search and report-generation APIs.
+- Display price charts, financial metrics, news, and risk findings.
+- Implement saved stocks (watchlist), research history, and PDF or Markdown report export.
+- Test API reliability and failure recovery.
+- Evaluate calculation accuracy, citation quality, response time, and cost per research task.
+- Deploy the frontend, backend, and PostgreSQL database with environment variables, HTTPS, and CORS.
+- Document testing results, project limitations, and future enhancements.
 
 ---
 
-# Slide 3: Watchlist, History & PDF Download
-## Workspace Features Completed
+# Slide 2: Research Dashboard & Integration
+## What We Built
 
-- **Saved Stocks (Watchlist):** Signed-in users can bookmark stocks they follow and reopen them anytime.
-- **Research History:** Every completed analysis for a signed-in user is saved in the database so previous reports can be revisited later.
-- **Full PDF Report:** Users can download a formatted PDF containing the stock chart, financial and risk tables, news sources, and all five reports.
-
----
-
-# Slide 4: Testing & Evaluation
-## Accuracy, Citations, Reliability, and Timing
-
-- **Calculation Accuracy:** Verified financial, trend, and risk formulas against standard reference calculations (`8 / 8` checks passed).
-- **Source & Citation Checks:** Tested stocks (`INFY`, `RELIANCE`, `HDFCBANK`) included `6` to `10` real source links with titles and dates.
-- **Reliability & Recovery:** Confirmed automatic retry recovery when an agent fails, with all `38` automated checks passing.
-- **Response Time & Monitoring:** Typical analysis completes in `5` to `14` seconds; a password-protected Admin page monitors completion rates, timings, and usage.
+- Built the React dashboard connected to the stock search, live market snapshot, and multi-agent report APIs.
+- Displays interactive price charts (`SMA`, `EMA`, `RSI`, `MACD`), financial ratios, multi-year revenue and profit records, risk metrics, and dated news links.
+- Shows the consolidated final report alongside separate Fundamental, Technical, News, and Risk tabs with follow-up Q&A.
+- Added progressive loading so charts and metrics appear immediately while agent reports finish generating.
 
 ---
 
-# Slide 5: Deployment, Limitations & Future Work
-## Hosting Setup and Current Scope
+# Slide 3: Saved Stocks, Research History & PDF Export
+## What We Built
 
-- **Deployment & Setup:** Website and server run online on Render; user login and saved records run on Supabase with secret keys stored securely in environment settings.
-- **Current Limitations:** External market feeds can throttle shared cloud servers, the default 3-month view focuses on recent trends, and only NSE companies are covered.
-- **Future Enhancements:** Price and news alerts for saved stocks, official exchange filings, and side-by-side company comparisons.
+- Implemented Saved Stocks (Watchlist) backed by PostgreSQL; users can bookmark stocks and switch between them directly from the dashboard header.
+- Connected per-user Research History storing completed tasks, agent outputs, source links, and final reports.
+- Added a header **Download PDF** button generating a full report containing the price chart, financial and risk tables, clickable news sources, and all five agent reports.
+- Added a **Log out** button and a password-protected Admin page listing users, their saved stocks, research activity, and overall metrics.
 
 ---
 
-# Slide 6: Live Demo Flow
-## Application Walkthrough
+# Slide 4: Testing & Evaluation Results
+## What We Verified
 
-1. Open the website and search for an NSE stock.
-2. View the interactive price chart, ratios, risk summary, and news links on the dashboard.
-3. Read the combined Report tab and the four specialist tabs, then download the complete PDF report.
-4. Bookmark the stock in Watchlist, review saved History, and unlock the Admin summary page.
+- **Calculation Accuracy:** All `8 / 8` benchmark checks passed against independent reference calculations.
+- **Citation Coverage & Quality:** Live runs (`INFY`, `RELIANCE`, `HDFCBANK`) recorded `6` to `10` verified source links per report with titles and dates; report completeness scored `100%` (`5 / 5` sections).
+- **Reliability & Failure Recovery:** Verified automatic retry on injected agent failure (`MAX = 1` retry) and all `39` automated tests pass.
+- **Response Time & Cost:** Live Render `INFY` run completed in `16.5s` with all four agents and the consolidated report succeeding at an estimated cost of `$0.0035` per report.
+
+---
+
+# Slide 5: Deployment, Limitations & Future Enhancements
+## What We Configured & Documented
+
+- **Deployment & Security:** Frontend and backend deployed on Render; PostgreSQL and authentication hosted on Supabase with secrets in environment variables, HTTPS, CORS, row-level database access, and GitHub Actions CI.
+- **Limitations:** Shared cloud servers can face external data rate limits (handled with fallback data sources); the default 3-month view shows short-to-medium trends; coverage is focused on NSE-listed stocks.
+- **Future Enhancements:** Scheduled watchlist alerts, direct official exchange filings, persistent cost history, and side-by-side peer comparisons.
