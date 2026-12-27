@@ -1,4 +1,4 @@
-"""Unit and integration tests for Milestone 3: LangGraph Supervisor, Report Agent, and DB Persistence."""
+"""Unit and integration tests for LangGraph Supervisor, Report Agent, and DB Persistence."""
 
 from unittest.mock import MagicMock, patch
 import numpy as np

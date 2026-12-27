@@ -1,4 +1,4 @@
-"""Milestone 4 Admin & Evaluation API router secured by DB-backed password login."""
+"""Admin & evaluation telemetry API router secured by DB-backed password login."""
 
 from datetime import datetime, timedelta, timezone
 import hmac

@@ -1,4 +1,4 @@
--- Milestone 4: Store hashed admin password in PostgreSQL and expose SECURITY DEFINER RPC check
+-- Store hashed admin password in PostgreSQL and expose SECURITY DEFINER RPC check
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
 CREATE TABLE IF NOT EXISTS public.admin_settings (

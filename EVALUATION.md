@@ -1,6 +1,6 @@
 # StockSage — Evaluation Results, Limitations & Future Enhancements
 
-Measured via [evaluate_system.py](file:///home/vikas/Desktop/infosys_project/backend/scripts/evaluate_system.py) and the automated `pytest` suite.
+Measured via [evaluate_system.py](backend/scripts/evaluate_system.py) and the automated `pytest` suite.
 
 ---
 

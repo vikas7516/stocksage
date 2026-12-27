@@ -1,4 +1,4 @@
-"""Milestone 3 API router: retrieves persisted research history and exports Markdown reports."""
+"""API router for persisted research history and Markdown report export."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import PlainTextResponse

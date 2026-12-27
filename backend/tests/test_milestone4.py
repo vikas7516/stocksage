@@ -1,4 +1,4 @@
-"""Milestone 4 tests: Watchlist CRUD, DB-password Admin console, telemetry, and evaluation checks."""
+"""Tests for Watchlist CRUD, DB-password Admin console, telemetry, and evaluation checks."""
 
 from unittest.mock import patch
 from fastapi.testclient import TestClient

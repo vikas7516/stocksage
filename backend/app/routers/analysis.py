@@ -1,4 +1,4 @@
-"""Week 3 deterministic analysis API routes (Technical chart, Fundamentals, Risk, News)."""
+"""Deterministic analysis API routes (Technical chart, Fundamentals, Risk, News)."""
 
 from fastapi import APIRouter, HTTPException, Query, status
 from unittest.mock import MagicMock

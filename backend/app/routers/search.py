@@ -124,7 +124,7 @@ def get_historical_market_data(
     interval: str = Query("1d", pattern="^(1d|1wk|1mo)$", description="Candle interval (default: 1d)"),
 ):
     """
-    Milestone 1 Core Service:
+    Core Historical Market Data Service:
     1. Resolves ticker symbol against ticker_map to yfinance format (.NS suffix).
     2. Downloads historical OHLCV data.
     3. Runs automated data validation checks (missing values, duplicate dates, price sanity).

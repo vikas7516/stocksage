@@ -1,4 +1,4 @@
-"""Milestone 2 & 3 API router: runs LangGraph supervisor research workflow and agent chat."""
+"""Multi-agent API router: runs LangGraph supervisor research workflow and agent chat."""
 
 import json
 from typing import Any, Dict, List, Literal, Optional
@@ -130,7 +130,7 @@ def run_single_agent(
     symbol: str = Query(..., description="NSE ticker or company name, e.g. INFY"),
     period: str = Query("3mo", pattern="^(1mo|3mo|6mo|1y)$"),
 ):
-    """Run any individual Milestone 2 agent independently and inspect its structured JSON output."""
+    """Run any individual specialist agent independently and inspect its structured JSON output."""
     resolved = resolve_yfinance_symbol(symbol)
     yf_symbol = resolved["yfinance_symbol"]
 

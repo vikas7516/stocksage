@@ -1,4 +1,4 @@
-"""Reproducible Milestone 4 evaluation benchmark runner for StockSage."""
+"""Reproducible evaluation benchmark runner for StockSage."""
 
 import json
 import math

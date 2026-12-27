@@ -1,4 +1,4 @@
-"""Milestone 4 API router: user-scoped watchlist (saved_stocks) CRUD."""
+"""API router for user-scoped watchlist (saved_stocks) CRUD."""
 
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status

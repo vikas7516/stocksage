@@ -1,4 +1,4 @@
-"""In-memory operational & evaluation telemetry tracker for Milestone 4 admin metrics."""
+"""In-memory operational & evaluation telemetry tracker for admin metrics."""
 
 from collections import deque
 from datetime import datetime, timezone
