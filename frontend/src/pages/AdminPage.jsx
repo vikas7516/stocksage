@@ -112,14 +112,9 @@ export default function AdminPage() {
     <Box sx={{ minHeight: '100vh', bgcolor: '#f8fafc', py: 4 }}>
       <Container maxWidth="lg">
         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
-          <Box>
-            <Typography variant="h4" sx={{ fontWeight: 800 }}>
-              StockSage Admin & Evaluation Console
-            </Typography>
-            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              Operational workflow metrics, completion rates, latency & cost telemetry
-            </Typography>
-          </Box>
+          <Typography variant="h4" sx={{ fontWeight: 800 }}>
+            Admin
+          </Typography>
           <Stack direction="row" spacing={1}>
             {adminToken && (
               <>
@@ -131,24 +126,21 @@ export default function AdminPage() {
                 </Button>
               </>
             )}
-            <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate('/dashboard')}>
-              Dashboard
+            <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate('/login')}>
+              Back
             </Button>
           </Stack>
         </Stack>
 
         {!adminToken ? (
-          <Card variant="outlined" sx={{ maxWidth: 420, mx: 'auto', mt: 6, borderRadius: '14px' }}>
+          <Card variant="outlined" sx={{ maxWidth: 400, mx: 'auto', mt: 6, borderRadius: '14px' }}>
             <CardContent sx={{ p: 3.5 }}>
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
+              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
                 <LockOutlinedIcon color="primary" />
                 <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                  Admin Access
+                  Admin Login
                 </Typography>
               </Stack>
-              <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2.5 }}>
-                Enter the admin password stored in Supabase to view evaluation metrics and task logs.
-              </Typography>
               {error && (
                 <Alert severity="error" sx={{ mb: 2, borderRadius: '8px' }}>
                   {error}
@@ -159,7 +151,7 @@ export default function AdminPage() {
                   fullWidth
                   size="small"
                   type="password"
-                  label="Admin Password"
+                  label="Password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   sx={{ mb: 2 }}
@@ -171,7 +163,7 @@ export default function AdminPage() {
                   variant="contained"
                   disabled={unlocking || !password}
                 >
-                  {unlocking ? 'Verifying...' : 'Unlock Console'}
+                  {unlocking ? 'Checking...' : 'Login'}
                 </Button>
               </form>
             </CardContent>
@@ -213,11 +205,11 @@ export default function AdminPage() {
             <Card variant="outlined" sx={{ borderRadius: '12px', mb: 3 }}>
               <CardContent>
                 <Typography variant="h6" sx={{ fontWeight: 700, mb: 1.5 }}>
-                  Recent Multi-Agent Workflow Runs
+                  Recent Runs
                 </Typography>
                 {recentRuns.length === 0 ? (
                   <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                    No research workflows recorded in the current worker process yet.
+                    No runs recorded yet.
                   </Typography>
                 ) : (
                   <Table size="small">
@@ -258,7 +250,7 @@ export default function AdminPage() {
               <Card variant="outlined" sx={{ borderRadius: '12px' }}>
                 <CardContent>
                   <Typography variant="h6" sx={{ fontWeight: 700, mb: 1.5 }}>
-                    Persisted Database Tasks ({dbTasks.length})
+                    Saved Tasks ({dbTasks.length})
                   </Typography>
                   <Table size="small">
                     <TableHead>

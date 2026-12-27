@@ -285,9 +285,20 @@ export default function LoginPage() {
         </CardContent>
       </Card>
 
-      <Typography variant="caption" sx={{ mt: 3, color: '#94a3b8' }}>
-        Protected by Supabase Auth with standard JWT encryption.
-      </Typography>
+      <Box sx={{ mt: 3, display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Typography variant="caption" sx={{ color: '#94a3b8' }}>
+          Protected by Supabase Auth.
+        </Typography>
+        <Link
+          component="button"
+          type="button"
+          underline="hover"
+          onClick={() => navigate('/admin')}
+          sx={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', cursor: 'pointer' }}
+        >
+          Admin
+        </Link>
+      </Box>
     </Box>
   )
 }

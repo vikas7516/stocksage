@@ -24,23 +24,22 @@ import {
   useTheme,
 } from '@mui/material'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
 import HistoryIcon from '@mui/icons-material/History'
 import BookmarkBorderIcon from '@mui/icons-material/BookmarkBorder'
 import BookmarkIcon from '@mui/icons-material/Bookmark'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
-import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined'
+import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
+import LogoutIcon from '@mui/icons-material/Logout'
 import CloseIcon from '@mui/icons-material/Close'
 import SearchIcon from '@mui/icons-material/Search'
 import GearAnimation from '../components/GearAnimation'
 import StockChart from '../components/StockChart'
 import AgentChatSidebar from '../components/AgentChatSidebar'
 import { API_URL } from '../lib/api'
-import { getActiveAccessToken } from '../lib/supabaseClient'
-
-const QUICK_SWITCH = ['INFY', 'TCS', 'RELIANCE', 'HDFCBANK', 'ICICIBANK']
+import { exportComprehensiveStockPdf } from '../lib/pdfExport'
+import { getActiveAccessToken, supabase } from '../lib/supabaseClient'
 
 function fmtVal(val, suffix = '') {
   if (val === null || val === undefined) return 'N/A'
@@ -131,6 +130,7 @@ export default function DashboardPage() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyNote, setHistoryNote] = useState('')
   const [savingWatchlist, setSavingWatchlist] = useState(false)
+  const [exportingPdf, setExportingPdf] = useState(false)
 
   useEffect(() => {
     localStorage.setItem('stocksage_pref_period', period)
@@ -362,6 +362,27 @@ export default function DashboardPage() {
     setSearchParams({ symbol: clean })
   }
 
+  const handleDownloadPdf = async () => {
+    if (!researchData?.report && !researchData?.agents) return
+    setExportingPdf(true)
+    try {
+      await exportComprehensiveStockPdf(researchData, symbol)
+    } finally {
+      setExportingPdf(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    try {
+      if (supabase) await supabase.auth.signOut()
+    } catch {
+      // Clear local session regardless
+    }
+    localStorage.removeItem('stocksage_token')
+    localStorage.removeItem('stocksage_user')
+    navigate('/login')
+  }
+
   const tech = researchData?.technical
   const fund = researchData?.fundamentals
   const risk = researchData?.risk
@@ -425,20 +446,25 @@ export default function DashboardPage() {
             }}
           />
 
-          <Stack direction="row" spacing={0.6} sx={{ display: { xs: 'none', md: 'flex' } }}>
-            {QUICK_SWITCH.map((s) => (
-              <Chip
-                key={s}
-                label={s}
-                size="small"
-                clickable
-                color={symbol.toUpperCase() === s ? 'primary' : 'default'}
-                variant={symbol.toUpperCase() === s ? 'filled' : 'outlined'}
-                onClick={() => handleSwitchSymbol(s)}
-                sx={{ fontWeight: 600, fontSize: '0.7rem', height: 26 }}
-              />
-            ))}
-          </Stack>
+          {watchlistItems.length > 0 && (
+            <Stack direction="row" spacing={0.6} sx={{ display: { xs: 'none', md: 'flex' } }}>
+              {watchlistItems.slice(0, 6).map((w) => {
+                const s = (w.ticker_symbol || '').toUpperCase()
+                return (
+                  <Chip
+                    key={s}
+                    label={s}
+                    size="small"
+                    clickable
+                    color={symbol.toUpperCase() === s ? 'primary' : 'default'}
+                    variant={symbol.toUpperCase() === s ? 'filled' : 'outlined'}
+                    onClick={() => handleSwitchSymbol(s)}
+                    sx={{ fontWeight: 600, fontSize: '0.7rem', height: 26 }}
+                  />
+                )
+              })}
+            </Stack>
+          )}
         </Stack>
 
         <Stack direction="row" spacing={1} alignItems="center">
@@ -452,6 +478,16 @@ export default function DashboardPage() {
               Agents
             </Button>
           )}
+          <Button
+            variant="outlined"
+            size="small"
+            disabled={exportingPdf || agentsLoading || (!researchData?.report && !researchData?.agents)}
+            startIcon={<PictureAsPdfOutlinedIcon />}
+            onClick={handleDownloadPdf}
+            sx={{ borderColor: '#cbd5e1', color: 'text.secondary' }}
+          >
+            {exportingPdf ? 'Building PDF...' : 'Download PDF'}
+          </Button>
           <Button
             variant={isSavedInWatchlist ? 'contained' : 'outlined'}
             size="small"
@@ -474,20 +510,11 @@ export default function DashboardPage() {
           <Button
             variant="outlined"
             size="small"
-            startIcon={<AdminPanelSettingsOutlinedIcon />}
-            onClick={() => navigate('/admin')}
+            startIcon={<LogoutIcon />}
+            onClick={handleLogout}
             sx={{ borderColor: '#cbd5e1', color: 'text.secondary' }}
           >
-            Admin
-          </Button>
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<ArrowBackIcon />}
-            onClick={() => navigate('/search')}
-            sx={{ borderColor: '#cbd5e1', color: 'text.secondary' }}
-          >
-            Search
+            Log out
           </Button>
         </Stack>
       </Box>

@@ -17,13 +17,11 @@ import {
 } from '@mui/material'
 import SendIcon from '@mui/icons-material/Send'
 import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined'
-import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined'
 import ShowChartIcon from '@mui/icons-material/ShowChart'
 import NewspaperIcon from '@mui/icons-material/Newspaper'
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
 import { API_URL } from '../lib/api'
-import { exportComprehensiveStockPdf } from '../lib/pdfExport'
 
 const AGENT_CONFIG = {
   report: {
@@ -233,18 +231,7 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
     }
   }
 
-  const [exportingPdf, setExportingPdf] = useState(false)
   const markdownContent = currentData?.report_markdown || currentData?.executive_summary || currentData?.summary || ''
-
-  const handleDownloadReport = async () => {
-    if (!researchData?.report && !researchData?.agents) return
-    setExportingPdf(true)
-    try {
-      await exportComprehensiveStockPdf(researchData, symbol)
-    } finally {
-      setExportingPdf(false)
-    }
-  }
 
   return (
     <Box
@@ -302,20 +289,6 @@ export default function AgentChatSidebar({ symbol, researchData, loading }) {
           </Typography>
         ) : (
           <Box>
-            {activeAgent === 'report' && (
-              <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1.5 }}>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  disabled={exportingPdf}
-                  startIcon={<PictureAsPdfOutlinedIcon sx={{ fontSize: 15 }} />}
-                  onClick={handleDownloadReport}
-                  sx={{ fontSize: '0.75rem', py: 0.35, borderColor: '#cbd5e1', color: 'text.secondary' }}
-                >
-                  {exportingPdf ? 'Building PDF...' : 'Download Full PDF'}
-                </Button>
-              </Box>
-            )}
             <Box sx={markdownSx}>
               <ReactMarkdown>{markdownContent}</ReactMarkdown>
             </Box>
