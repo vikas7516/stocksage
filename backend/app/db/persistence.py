@@ -394,26 +394,3 @@ def remove_saved_stock(user_id: str, raw_token: Optional[str], ticker_symbol: st
     except Exception as exc:
         logger.warning("Watchlist delete error: %s", exc)
         return False
-
-
-def fetch_admin_task_snapshot(raw_token: Optional[str] = None, limit: int = 25) -> List[Dict[str, Any]]:
-    """Fetches recent research tasks for admin audit views (bounded by configured key/token RLS)."""
-    base_url = _rest_base_url()
-    if not base_url:
-        return []
-    try:
-        with httpx.Client(timeout=8.0) as client:
-            res = client.get(
-                f"{base_url}/research_tasks",
-                headers=_headers(raw_token),
-                params={
-                    "select": "id,user_id,ticker_symbol,requested_period,status,created_at,completed_at",
-                    "order": "created_at.desc",
-                    "limit": str(limit),
-                },
-            )
-            if res.status_code == 200:
-                return res.json()
-    except Exception as exc:
-        logger.debug("Admin task snapshot skipped: %s", exc)
-    return []

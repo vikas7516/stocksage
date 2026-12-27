@@ -1,24 +1,22 @@
-"""Admin & evaluation telemetry API router secured by DB-backed password login."""
+"""Admin API router backed by Supabase admin session and dashboard RPCs."""
 
-from datetime import datetime, timedelta, timezone
-import hmac
 import logging
+from typing import Any, Dict, Optional, Tuple
+from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
-from pydantic import BaseModel, Field
 
 from app.core.config import settings
-from app.db.persistence import fetch_admin_task_snapshot
 from app.services.telemetry import get_telemetry_summary
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 admin_security = HTTPBearer()
+optional_admin_security = HTTPBearer(auto_error=False)
 
-_DEFAULT_ADMIN_PASS = "stocksage-admin"
 _ADMIN_TTL_SECONDS = 28800
 
 
@@ -26,76 +24,106 @@ class AdminLoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=200)
 
 
-def _signing_secret() -> str:
-    return settings.supabase_jwt_secret or settings.get_service_key or "stocksage-admin-signing-key"
-
-
-def _create_admin_token() -> str:
-    now = datetime.now(timezone.utc)
-    payload = {
-        "sub": "admin",
-        "role": "stocksage_admin",
-        "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(seconds=_ADMIN_TTL_SECONDS)).timestamp()),
-    }
-    return jwt.encode(payload, _signing_secret(), algorithm="HS256")
-
-
-def verify_admin_token(credentials: HTTPAuthorizationCredentials = Depends(admin_security)) -> dict:
+def _rpc_post(fn_name: str, payload: Dict[str, Any]) -> Tuple[int, Any]:
+    if not settings.supabase_url or not settings.get_service_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Supabase is not configured.",
+        )
+    url = f"{settings.supabase_url.rstrip('/')}/rest/v1/rpc/{fn_name}"
     try:
-        payload = jwt.decode(credentials.credentials, _signing_secret(), algorithms=["HS256"])
-        if payload.get("role") != "stocksage_admin":
-            raise JWTError("Missing admin role claim")
-        return payload
-    except JWTError as exc:
+        resp = httpx.post(
+            url,
+            headers={
+                "apikey": settings.get_service_key,
+                "Authorization": f"Bearer {settings.get_service_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+            timeout=10.0,
+        )
+    except Exception as exc:
+        logger.warning("Admin RPC %s network error: %s", fn_name, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Unable to reach database.",
+        )
+    try:
+        data = resp.json() if resp.text else None
+    except ValueError:
+        data = None
+    return resp.status_code, data
+
+
+def _raise_if_rpc_error(status_code: int, data: Any, fn_name: str) -> None:
+    if status_code == 200:
+        return
+    err_code = data.get("code") if isinstance(data, dict) else None
+    if status_code in (401, 403) or err_code == "42501":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired admin session: {exc}",
+            detail="Invalid or expired admin session.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-
-
-def _verify_password_in_db(candidate: str) -> bool:
-    """Verifies candidate password against bcrypt hash stored in Supabase admin_settings."""
-    if settings.supabase_url and settings.get_service_key:
-        rpc_url = f"{settings.supabase_url.rstrip('/')}/rest/v1/rpc/verify_admin_password"
-        try:
-            resp = httpx.post(
-                rpc_url,
-                headers={
-                    "apikey": settings.get_service_key,
-                    "Authorization": f"Bearer {settings.get_service_key}",
-                    "Content-Type": "application/json",
-                },
-                json={"candidate": candidate},
-                timeout=6.0,
-            )
-            if resp.status_code == 200:
-                return bool(resp.json())
-            logger.warning("Admin password RPC returned %s: %s", resp.status_code, resp.text[:150])
-        except Exception as exc:
-            logger.warning("Admin password RPC failed, falling back cleanly: %s", exc)
-    return hmac.compare_digest(candidate, _DEFAULT_ADMIN_PASS)
+    logger.warning("Admin RPC %s failed (%s): %s", fn_name, status_code, str(data)[:200])
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail="Admin query failed.",
+    )
 
 
 @router.post("/login")
 def admin_login(req: AdminLoginRequest):
-    """Validates admin password against DB hash and returns an admin bearer token."""
-    if not _verify_password_in_db(req.password):
+    """Validates the admin password and creates an 8-hour DB-backed session token."""
+    status_code, data = _rpc_post("admin_create_session", {"candidate": req.password})
+    _raise_if_rpc_error(status_code, data, "admin_create_session")
+    if not data:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect admin password.",
         )
-    return {"admin_token": _create_admin_token(), "expires_in": _ADMIN_TTL_SECONDS}
+    return {"admin_token": data, "expires_in": _ADMIN_TTL_SECONDS}
+
+
+@router.post("/logout")
+def admin_logout(credentials: Optional[HTTPAuthorizationCredentials] = Depends(optional_admin_security)):
+    """Revokes the active admin session token in PostgreSQL."""
+    if credentials and credentials.credentials:
+        try:
+            _rpc_post("admin_delete_session", {"p_token": credentials.credentials})
+        except HTTPException:
+            pass
+    return {"ok": True}
 
 
 @router.get("/overview")
-def get_admin_overview(_admin: dict = Depends(verify_admin_token)):
-    """Returns operational telemetry, evaluation metrics, and persisted task snapshot."""
-    summary = get_telemetry_summary()
-    db_tasks = fetch_admin_task_snapshot(limit=25)
+def get_admin_overview(credentials: HTTPAuthorizationCredentials = Depends(admin_security)):
+    """Returns global user list, aggregate DB metrics, and current-worker telemetry."""
+    token = credentials.credentials
+    status_code, data = _rpc_post("admin_get_overview", {"p_token": token})
+    _raise_if_rpc_error(status_code, data, "admin_get_overview")
+    overview = data if isinstance(data, dict) else {}
     return {
+        **overview,
         "model": settings.gemini_model,
-        "telemetry": summary,
-        "recent_db_tasks": db_tasks,
+        "telemetry": get_telemetry_summary(),
     }
+
+
+@router.get("/users/{user_id}")
+def get_admin_user_detail(
+    user_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(admin_security),
+):
+    """Returns a single user's profile, watchlist, and full research task history."""
+    try:
+        parsed_id = str(UUID(user_id))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid user ID.")
+
+    token = credentials.credentials
+    status_code, data = _rpc_post("admin_get_user_detail", {"p_token": token, "p_user_id": parsed_id})
+    _raise_if_rpc_error(status_code, data, "admin_get_user_detail")
+    if not data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    return data
