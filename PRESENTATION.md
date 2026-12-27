@@ -1,50 +1,68 @@
-# Slide 1: StockSage — Final Evaluation & Live Demo
-## Final Milestone: Dashboard Workspace, Evaluation & Deployment
+# Slide 1: StockSage — Final Milestone Overview
+## AI-Powered Stock Research Analyst
 
-- **Platform:** StockSage — AI-powered NSE stock research platform (advisory research, not a brokerage)
-- **Final Milestone Focus:** Watchlist workspace, comprehensive 5-report PDF export, evaluation benchmarks, password-protected Admin console, and CI/CD deployment
-- **Live URL:** https://stocksage-frontend-0wht.onrender.com/
-
----
-
-# Slide 2: Complete Research Dashboard & Watchlist Workspace
-## Progressive Loading, Saved Stocks & Preferences
-
-- **Progressive Two-Phase Loading:** Reuses search preview data (`0ms` chart render) and loads ratios, risk metrics, and news first while the multi-agent sidebar synthesizes insights in the background
-- **Watchlist Management (`saved_stocks`):** One-click **Save / Saved** toggle backed by user-scoped PostgreSQL Row-Level Security (`/api/watchlist`), alongside the **History | Watchlist** drawer
-- **Persistent User Preferences:** Saves preferred analysis timeframe (`1mo` / `3mo` / `6mo` / `1y`) across sessions
+- **Project Objective:** A full-stack web application that analyzes NSE-listed stocks using specialized AI agents and generates a consolidated research report.
+- **Final Milestone Scope:** Research dashboard integration, saved stocks and history, report export, system evaluation, and cloud deployment.
+- **Live Application:** https://stocksage-frontend-0wht.onrender.com/
 
 ---
 
-# Slide 3: Comprehensive Stock Research PDF Export
-## All 5 Reports, Interactive Chart & Quantitative Statistics
+# Slide 2: Interactive Research Dashboard
+## Connecting Search, Charts, Metrics, and Agent Reports
 
-- **One-Click Executive PDF (`Download Full PDF`):** Generated cleanly in-browser with `jsPDF`, `autoTable`, and `Plotly.toImage`
-- **Included Sections:**
-  - Header banner with **Advisory Stance Badge** (`BUY` / `HOLD` / `SELL` / `NEUTRAL`) & Confidence %
-  - Key Statistics Snapshot & embedded high-resolution **Price + Indicator Chart PNG**
-  - Formatted **Fundamental, Technical, Risk, and Historical Financial Statistics** tables
-  - **All 5 Reports:** Consolidated Advisor Report + Fundamental + Technical + News & Sentiment + Risk
-  - Grounding News & Supporting Sources table with clickable **Open Article** hyperlinks
+- **Stock Search & Market Data:** Users search NSE companies by name or ticker symbol and view validated historical price data.
+- **Charts & Quantitative Metrics:** Displays interactive candlestick/line charts (`SMA`, `EMA`, `RSI`, `MACD`), valuation and profitability ratios, multi-year financial history, and risk metrics.
+- **News & Citations:** Shows recent company news articles with publisher names, publication dates, sentiment tags, and source links.
+- **Multi-Agent View:** Displays the consolidated advisory report alongside individual Fundamental, Technical, News, and Risk agent views with follow-up Q&A.
 
 ---
 
-# Slide 4: Admin Telemetry Console & Evaluation Benchmarks
-## Measured Quality, Reliability & Cost Metrics (`EVALUATION.md`)
+# Slide 3: Saved Stocks, Research History & PDF Export
+## User Workspace Features
 
-- **Password-Secured Admin Console (`/admin`):** Protected by a bcrypt password hash stored in PostgreSQL (`admin_settings` + `verify_admin_password` RPC) issuing an HS256 session token
-- **Measured Evaluation Metrics:**
-  - **Calculation Accuracy:** **100.0%** (8 / 8 formula reference checks verified)
-  - **Citation Coverage:** **6–10 verified sources / run** (`100%` URL-grounded)
-  - **Agent Completion & Error Recovery:** **100.0%** completion; bounded retry (`MAX = 1`) recovers transient failures
-  - **Report Completeness:** **100.0%** (all 5 required sections verified)
-  - **Latency & Cost Telemetry:** Tracked per run via Gemini `usageMetadata` (`$0.075/1M` input, `$0.30/1M` output Flash-Lite pricing)
+- **Saved Stocks (Watchlist):** Authenticated users can bookmark stocks and access them quickly from the Watchlist panel.
+- **Research History:** Completed research tasks, agent outputs, source links, and final reports are stored in PostgreSQL per user so past reports can be revisited.
+- **Comprehensive PDF Export:** Users can download a complete PDF report containing the stock chart, financial and risk tables, news sources, and all five agent reports.
 
 ---
 
-# Slide 5: CI/CD, Limitations & Live Demo Flow
-## Production Readiness & Walkthrough
+# Slide 4: System Testing & Evaluation Results
+## Accuracy, Citations, Reliability, and Performance
 
-- **Automation & Deployment:** GitHub Actions CI runs `38` `pytest` tests and the Vite production build on every push to `main`; deployed across Render + Supabase PostgreSQL
-- **Key Limitations & Future Scope:** Shared cloud IP throttling on Yahoo `quoteSummary` (mitigated via Screener.in fallback); future extensions include scheduled watchlist alerts, direct NSE/BSE filings, and peer comparisons
-- **Live Demo Flow:** Search stock → instant chart & ratios → review **Report** & 4 agent tabs → **Download Full PDF** → save to **Watchlist** & inspect **History** → unlock `/admin` evaluation console
+- **Calculation Accuracy:** Verified financial, technical, and risk formulas against independent reference calculations (`8 / 8` benchmark checks passed).
+- **Citation Coverage & Quality:** Analyzed stocks (`INFY`, `RELIANCE`, `HDFCBANK`) recorded `6` to `10` verified source links per run with titles and publication dates.
+- **Reliability & Failure Recovery:** Verified bounded retries on agent failure and deterministic fallback outputs when an external service is unavailable (`38` automated tests pass).
+- **Response Time & Cost:** Measured end-to-end analysis times (`5.3s`–`14.3s` typical); fallback runs incur zero model cost, and live model token usage and estimated cost are tracked per task.
+
+---
+
+# Slide 5: Deployment, Security & Operations
+## Cloud Setup and Access Controls
+
+- **Deployment:** Frontend and backend are deployed on Render; PostgreSQL database and authentication run on Supabase.
+- **Configuration & Security:** API keys and secrets are stored in environment variables; HTTPS, CORS policies, JWT authentication, and row-level database security are configured.
+- **Admin View:** A password-protected Admin console displays task completion rates, response times, token usage, and recent database tasks.
+- **Continuous Integration:** GitHub Actions runs backend tests and frontend builds automatically on repository updates.
+
+---
+
+# Slide 6: Project Limitations & Future Enhancements
+## Current Scope and Next Steps
+
+- **Limitations:**
+  - External data providers can rate-limit shared cloud servers (mitigated using fallback data sources).
+  - The default 3-month timeframe reflects short-to-medium trends rather than full multi-year cycles.
+  - Current stock search and news feeds are focused on NSE-listed Indian equities.
+- **Future Enhancements:**
+  - Automated watchlist alerts for price movements, indicator thresholds, or major news.
+  - Direct integration of official NSE/BSE quarterly filings and side-by-side peer comparison.
+
+---
+
+# Slide 7: Live Application Demo
+## End-to-End Walkthrough
+
+1. Search an NSE stock on the search page and view the quick 3-month summary.
+2. Open the dashboard to inspect the interactive price chart, financial ratios, risk metrics, and news sources.
+3. Review the consolidated Report tab and individual Fundamental, Technical, News, and Risk tabs.
+4. Download the full PDF report, save the stock to Watchlist, revisit Research History, and view metrics in the Admin console.
