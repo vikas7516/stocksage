@@ -1,68 +1,53 @@
-# Slide 1: StockSage — Final Milestone Overview
-## AI-Powered Stock Research Analyst
+# Slide 1: StockSage — Final Milestone
+## AI-Assisted Stock Research Platform
 
-- **Project Objective:** A full-stack web application that analyzes NSE-listed stocks using specialized AI agents and generates a consolidated research report.
-- **Final Milestone Scope:** Research dashboard integration, saved stocks and history, report export, system evaluation, and cloud deployment.
-- **Live Application:** https://stocksage-frontend-0wht.onrender.com/
-
----
-
-# Slide 2: Interactive Research Dashboard
-## Connecting Search, Charts, Metrics, and Agent Reports
-
-- **Stock Search & Market Data:** Users search NSE companies by name or ticker symbol and view validated historical price data.
-- **Charts & Quantitative Metrics:** Displays interactive candlestick/line charts (`SMA`, `EMA`, `RSI`, `MACD`), valuation and profitability ratios, multi-year financial history, and risk metrics.
-- **News & Citations:** Shows recent company news articles with publisher names, publication dates, sentiment tags, and source links.
-- **Multi-Agent View:** Displays the consolidated advisory report alongside individual Fundamental, Technical, News, and Risk agent views with follow-up Q&A.
+- **What It Is:** A web platform that researches Indian NSE-listed stocks using specialized AI agents and creates a single research report.
+- **Final Milestone Goal:** Complete the research dashboard, add saved stocks, history, and PDF export, verify accuracy and speed, and deploy the site online.
+- **Live Website:** https://stocksage-frontend-0wht.onrender.com/
 
 ---
 
-# Slide 3: Saved Stocks, Research History & PDF Export
-## User Workspace Features
+# Slide 2: Research Dashboard
+## Complete Stock View in One Workspace
 
-- **Saved Stocks (Watchlist):** Authenticated users can bookmark stocks and access them quickly from the Watchlist panel.
-- **Research History:** Completed research tasks, agent outputs, source links, and final reports are stored in PostgreSQL per user so past reports can be revisited.
-- **Comprehensive PDF Export:** Users can download a complete PDF report containing the stock chart, financial and risk tables, news sources, and all five agent reports.
-
----
-
-# Slide 4: System Testing & Evaluation Results
-## Accuracy, Citations, Reliability, and Performance
-
-- **Calculation Accuracy:** Verified financial, technical, and risk formulas against independent reference calculations (`8 / 8` benchmark checks passed).
-- **Citation Coverage & Quality:** Analyzed stocks (`INFY`, `RELIANCE`, `HDFCBANK`) recorded `6` to `10` verified source links per run with titles and publication dates.
-- **Reliability & Failure Recovery:** Verified bounded retries on agent failure and deterministic fallback outputs when an external service is unavailable (`38` automated tests pass).
-- **Response Time & Cost:** Measured end-to-end analysis times (`5.3s`–`14.3s` typical); fallback runs incur zero model cost, and live model token usage and estimated cost are tracked per task.
+- **Stock Search:** Users search NSE companies by name or symbol and see a quick 3-month overview before opening the full dashboard.
+- **Charts & Financial Data:** Displays interactive price charts with trend indicators, company ratios, past revenue and profit records, risk metrics, and dated news links.
+- **Agent Reports & Q&A:** Shows the combined final report alongside separate Fundamental, Technical, News, and Risk tabs, with a chat box for follow-up questions.
 
 ---
 
-# Slide 5: Deployment, Security & Operations
-## Cloud Setup and Access Controls
+# Slide 3: Watchlist, History & PDF Download
+## Workspace Features Completed
 
-- **Deployment:** Frontend and backend are deployed on Render; PostgreSQL database and authentication run on Supabase.
-- **Configuration & Security:** API keys and secrets are stored in environment variables; HTTPS, CORS policies, JWT authentication, and row-level database security are configured.
-- **Admin View:** A password-protected Admin console displays task completion rates, response times, token usage, and recent database tasks.
-- **Continuous Integration:** GitHub Actions runs backend tests and frontend builds automatically on repository updates.
-
----
-
-# Slide 6: Project Limitations & Future Enhancements
-## Current Scope and Next Steps
-
-- **Limitations:**
-  - External data providers can rate-limit shared cloud servers (mitigated using fallback data sources).
-  - The default 3-month timeframe reflects short-to-medium trends rather than full multi-year cycles.
-  - Current stock search and news feeds are focused on NSE-listed Indian equities.
-- **Future Enhancements:**
-  - Automated watchlist alerts for price movements, indicator thresholds, or major news.
-  - Direct integration of official NSE/BSE quarterly filings and side-by-side peer comparison.
+- **Saved Stocks (Watchlist):** Signed-in users can bookmark stocks they follow and reopen them anytime.
+- **Research History:** Every completed analysis for a signed-in user is saved in the database so previous reports can be revisited later.
+- **Full PDF Report:** Users can download a formatted PDF containing the stock chart, financial and risk tables, news sources, and all five reports.
 
 ---
 
-# Slide 7: Live Application Demo
-## End-to-End Walkthrough
+# Slide 4: Testing & Evaluation
+## Accuracy, Citations, Reliability, and Timing
 
-1. Search an NSE stock on the search page and view the quick 3-month summary.
-2. Open the dashboard to inspect the interactive price chart, financial ratios, risk metrics, and news sources.
-3. Review the consolidated Report tab and individual Fundamental, Technical, News, and Risk tabs.
-4. Download the full PDF report, save the stock to Watchlist, revisit Research History, and view metrics in the Admin console.
+- **Calculation Accuracy:** Verified financial, trend, and risk formulas against standard reference calculations (`8 / 8` checks passed).
+- **Source & Citation Checks:** Tested stocks (`INFY`, `RELIANCE`, `HDFCBANK`) included `6` to `10` real source links with titles and dates.
+- **Reliability & Recovery:** Confirmed automatic retry recovery when an agent fails, with all `38` automated checks passing.
+- **Response Time & Monitoring:** Typical analysis completes in `5` to `14` seconds; a password-protected Admin page monitors completion rates, timings, and usage.
+
+---
+
+# Slide 5: Deployment, Limitations & Future Work
+## Hosting Setup and Current Scope
+
+- **Deployment & Setup:** Website and server run online on Render; user login and saved records run on Supabase with secret keys stored securely in environment settings.
+- **Current Limitations:** External market feeds can throttle shared cloud servers, the default 3-month view focuses on recent trends, and only NSE companies are covered.
+- **Future Enhancements:** Price and news alerts for saved stocks, official exchange filings, and side-by-side company comparisons.
+
+---
+
+# Slide 6: Live Demo Flow
+## Application Walkthrough
+
+1. Open the website and search for an NSE stock.
+2. View the interactive price chart, ratios, risk summary, and news links on the dashboard.
+3. Read the combined Report tab and the four specialist tabs, then download the complete PDF report.
+4. Bookmark the stock in Watchlist, review saved History, and unlock the Admin summary page.
